@@ -48,7 +48,7 @@ function ItineraryCard({ itin, upcoming }) {
         <span className="text-xl flex-shrink-0">{upcoming ? "🪔" : "🕉"}</span>
         <div className="flex-1 min-w-0">
           <div className="font-bold text-slate-800 truncate">{itin.title || "Pooja Itinerary"}</div>
-          <div className="text-xs text-slate-500 truncate">{upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + " items"}</div>
+          <div className="text-xs text-slate-500 truncate">{upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + (items.length === 1 ? " item" : " items")}</div>
         </div>
         <span className={"text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap flex-shrink-0 " + (open ? "bg-white text-slate-600" : "bg-indigo-600 text-white")}>{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
