@@ -1636,9 +1636,9 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
       {/* ── Rota & people ── */}
       <DashSection title={"Rota & people · " + config.year}>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
-          <Kpi label={"Rota days covered · " + config.year} value={yearCovered + " / " + yearSlots.length} tone={yearCovered === yearSlots.length ? "green" : "indigo"}
-            bar={yearSlots.length ? yearCovered / yearSlots.length : 0} onClick={()=>setTab("Rota Calendar")}
-            sub={yearMissing.length ? yearMissing.length + " without a Rota Lead · " + yearMissingAhead + " still to come" : "Every day has a Rota Lead"}/>
+          <Kpi label={"Rota days covered · " + config.year} value={doneDays.length + " / " + yearDays.length} tone="indigo"
+            bar={yearDays.length ? doneDays.length / yearDays.length : 0} onClick={()=>setTab("Rota Calendar")}
+            sub={(yearDays.length - doneDays.length) + " still to come" + (yearMissingAhead ? " · " + yearMissingAhead + " without a Rota Lead" : "")}/>
           <Kpi label="Confirmed (next 3 months)" value={(upDays.length - toConfirm) + " / " + upDays.length}
             tone={toConfirm ? "amber" : "green"} bar={upDays.length ? (upDays.length - toConfirm) / upDays.length : 0}
             onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " awaiting confirmation · " + unfilled.length + " unfilled"}/>
