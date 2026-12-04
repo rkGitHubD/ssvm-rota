@@ -552,7 +552,7 @@ function App() {
                : isRotaLead ? ["Rota","Volunteer"]
                : ["Volunteer"];
   const volunteerTabs = isApproved
-    ? ["Event Schedule","Services","Book Pooja","My Requests"]
+    ? ["Temple Schedule","Services","Book Pooja","My Requests"]
     : ["Book Pooja","My Requests"];
   const rotaTabs = ["Rota Calendar","Rota Sheet","Requests"];
   const SUB_TABS = {
@@ -657,7 +657,7 @@ function App() {
           else {
             setTopTab("Volunteer");
             const approved = user.memberRole === "secondary" || user.approved !== false;
-            setSubTab(approved ? "Event Schedule" : "My Requests");
+            setSubTab(approved ? "Temple Schedule" : "My Requests");
           }
           setAuthMode("done");
         }}
@@ -738,7 +738,7 @@ function App() {
         <div className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-2 flex gap-1.5 md:gap-0.5 py-2 md:py-0 md:pt-1 md:overflow-x-auto scrollbar-hide">
             {(SUB_TABS[topTab]||[]).map(s => {
-              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Sheet":"📋","Services":"🙏","Event Schedule":"🕉️","Book Pooja":"🪔"};
+              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Sheet":"📋","Services":"🙏","Temple Schedule":"🕉️","Book Pooja":"🪔"};
               const badge = s==="Master Data" && pendingSwaps>0 ? pendingSwaps
                           : s==="Requests" && canManage && totalPendingRequests>0 ? totalPendingRequests
                           : s==="My Requests" && (newRequestsForMe+myPendingClarify)>0 ? (newRequestsForMe+myPendingClarify) : 0;
@@ -764,7 +764,7 @@ function App() {
             <span className="text-2xl flex-shrink-0">⏳</span>
             <div>
               <div className="font-bold text-amber-800">Account pending approval</div>
-              <p className="text-sm text-amber-700 mt-0.5">Your registration is awaiting admin approval. Once approved you will be able to see Services and Event Schedule. You can still send availability requests below.</p>
+              <p className="text-sm text-amber-700 mt-0.5">Your registration is awaiting admin approval. Once approved you will be able to see Services and Temple Schedule. You can still send availability requests below.</p>
             </div>
           </div>
         )}
@@ -773,7 +773,7 @@ function App() {
         {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
         {subTab==="Services"        && <VolunteerServices sevas={sevas} onBook={id => { BOOK_START.serviceId = id; setTab("Book Pooja"); window.scrollTo(0, 0); }}/>}
-        {subTab==="Event Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
+        {subTab==="Temple Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
         {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets}/>}
         {subTab==="Rota Sheet"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
@@ -2633,12 +2633,12 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
       <SwapRequestForm rotas={rotas} allSlots={allSlots} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>
 
       {/* General availability box */}
-      <Fold icon="🙋" title="Let the team know you are available">
+      <Fold icon="🙋" title="Let SSVM committee know you are available for General Help">
       <div className="bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-200 rounded-2xl p-5">
         <div className="flex items-start gap-3 mb-3">
           <span className="text-2xl">🙋</span>
           <div>
-            <h3 className="font-bold text-indigo-800 text-sm">Let the team know you are available</h3>
+            <h3 className="font-bold text-indigo-800 text-sm">Let SSVM committee know you are available for General Help</h3>
             <p className="text-xs text-indigo-600 mt-0.5">Send a general availability message. Admin or Rota Lead will reach out if there is a slot for you.</p>
           </div>
         </div>
@@ -6368,12 +6368,12 @@ function SwapRequestForm({ rotas, allSlots, members, generalOffers, upGeneralOff
   const STATUS = { pending:["⏳ Waiting for admin","bg-amber-100 text-amber-700"], done:["✅ Swapped","bg-emerald-100 text-emerald-700"],
                    declined:["❌ Not possible","bg-red-100 text-red-600"], cancelled:["Cancelled","bg-slate-100 text-slate-500"] };
   return (
-    <Fold icon="🔁" title="Ask to swap a week" total={mine.filter(o => o.status === "pending").length}>
+    <Fold icon="🔁" title="Request for Swap" total={mine.filter(o => o.status === "pending").length}>
     <div className="bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-200 rounded-2xl p-5 space-y-3">
       <div className="flex items-start gap-3">
         <span className="text-2xl">🔁</span>
         <div>
-          <h3 className="font-bold text-violet-800 text-sm">Ask to swap a week</h3>
+          <h3 className="font-bold text-violet-800 text-sm">Request for Swap</h3>
           <p className="text-xs text-violet-600 mt-0.5">Can't do one of your weeks? Ask the admin to swap it. If you've already agreed a swap with someone, choose them and their week.</p>
         </div>
       </div>
@@ -10705,7 +10705,7 @@ function VolunteerServices({ sevas, onBook }) {
   );
 }
 
-// ─── Volunteer: Event Schedule (read-only, published only) ─────────────────
+// ─── Volunteer: Temple Schedule (read-only, published only) ─────────────────
 // Published event set for a date ("YYYY-MM-DD"), if any; a temple closure wins
 const isClosure = it => !!it && it.kind === "closure";
 const closedOn = (itineraries, day) => (itineraries || []).find(it => it.published && isClosure(it) && it.date === day) || null;
@@ -10937,9 +10937,9 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
             </div>
           </div>
           <p className="text-xs text-slate-400 -mt-2">{formKind==="closure"
-            ? "Members see the closure on the Event Schedule once published. The day shows as closed in the Rota Calendar, isn't offered for Pooja bookings and isn't counted as unfilled on the dashboard."
+            ? "Members see the closure on the Temple Schedule once published. The day shows as closed in the Rota Calendar, isn't offered for Pooja bookings and isn't counted as unfilled on the dashboard."
             : formDate
-            ? "This pooja replaces the regular one on that day in the Rota Calendar" + (new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; }) ? "." : ". It isn't a rota day, so it will be added as a special day.") + " It shows first on the Event Schedule screen until the day has passed."
+            ? "This pooja replaces the regular one on that day in the Rota Calendar" + (new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; }) ? "." : ". It isn't a rota day, so it will be added as a special day.") + " It shows first on the Temple Schedule screen until the day has passed."
             : "Leave the date empty for the regular pooja."}
             {formDate && <button onClick={function(){ setFormDate(""); setFormTime(""); }} className="ml-1 text-indigo-600 underline">Clear date</button>}</p>
           <label className="flex items-center gap-2 cursor-pointer">
