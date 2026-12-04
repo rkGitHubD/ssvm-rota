@@ -1,7 +1,10 @@
 -- Active users: who has the app open.
 -- Each signed-in app calls rota_presence every 30 seconds while it is on screen,
--- which stamps its session's last_seen. For an admin the same call returns the
--- members seen in the last hour (newest first); everyone else gets an empty list.
+-- which stamps its session's last_seen. The same call returns the members seen
+-- in the last hour (newest first):
+--   admins     → everyone
+--   Rota Leads → Secondary members and Volunteers only (never admins)
+--   others     → an empty list
 -- Run once in the Supabase SQL editor. Safe to re-run.
 
 begin;
@@ -13,15 +16,17 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   s public.rota_sessions := _rota_session(p_token);
   v_admin boolean;
+  v_lead  boolean;
 begin
   if s.token is null then return jsonb_build_object('error', 'session'); end if;
   update rota_sessions set last_seen = now() where token = s.token;
 
-  -- Only members who are an admin right now (Admin box ticked on their record)
-  select coalesce(bool_or(m->'isAdmin' = 'true'::jsonb), false) into v_admin
+  -- What the member is right now (from their record, not from when they signed in)
+  select coalesce(bool_or(m->'isAdmin' = 'true'::jsonb), false), coalesce(bool_or(m->>'role' = 'primary'), false)
+    into v_admin, v_lead
   from app_data, jsonb_array_elements(value) m
   where key = 'rota-members' and m->>'id' = s.member_id;
-  if not coalesce(v_admin, false) then return jsonb_build_object('users', '[]'::jsonb); end if;
+  if not (v_admin or v_lead) then return jsonb_build_object('users', '[]'::jsonb); end if;
 
   return jsonb_build_object('users', coalesce((
     select jsonb_agg(jsonb_build_object('id', x.member_id, 'name', coalesce(mm.m->>'name', '?'),
@@ -32,6 +37,7 @@ begin
           group by member_id) x
     left join lateral (select m from app_data, jsonb_array_elements(value) m
                        where key = 'rota-members' and m->>'id' = x.member_id limit 1) mm on true
+    where v_admin or (mm.m->>'role' in ('secondary', 'volunteer') and coalesce(mm.m->'isAdmin' <> 'true'::jsonb, true))
   ), '[]'::jsonb));
 end $$;
 

@@ -86,7 +86,7 @@ const isConfigured = () => { const c=getSupaCfg(); return !!(c.url && c.key); };
 // ─── Active users (admin header pill) ────────────────────────────────────────
 const ONLINE_SECS = 120;   // seen within 2 minutes = online now
 const agoText = sec => sec < ONLINE_SECS ? "now" : sec < 3600 ? Math.round(sec / 60) + " min ago" : "1 hr ago";
-function ActiveUsers({ users }) {
+function ActiveUsers({ users, scope="admin" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -97,6 +97,12 @@ function ActiveUsers({ users }) {
   }, [open]);
   if (!users) return null;
   const now = users.filter(u => u.secondsAgo < ONLINE_SECS), earlier = users.filter(u => u.secondsAgo >= ONLINE_SECS);
+  // Online now, by role (admins counted once, as Admin)
+  const kinds = (scope === "admin" ? [["admin","⚙️","Admin","Admins"]] : []).concat([
+    ["primary","🎯","Rota Lead","Rota Leads"], ["secondary","🟣","Secondary","Secondary"], ["volunteer","🙋","Volunteer","Volunteers"]]);
+  const kindOf = u => scope === "admin" && u.isAdmin ? "admin" : u.role;
+  const counts = kinds.map(([k, icon, one, many]) => { const n = now.filter(u => kindOf(u) === k).length; return { k, icon, n, label: n === 1 ? one : many }; })
+    .filter(c => scope === "admin" || c.k !== "primary");
   const row = u => (
     <div key={u.id} className="flex items-center gap-2 px-3 py-2">
       <span className={"w-2 h-2 rounded-full flex-shrink-0 " + (u.secondsAgo < ONLINE_SECS ? "bg-emerald-500" : "bg-slate-300")}/>
@@ -115,6 +121,13 @@ function ActiveUsers({ users }) {
       {open && (
         <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50">
           <div className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100">Online now · {now.length}</div>
+          <div className="grid grid-cols-2 gap-1.5 px-3 py-2.5 border-b border-slate-100">
+            {counts.map(c => (
+              <div key={c.k} className={"flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs " + (c.n ? "bg-indigo-50 text-indigo-800" : "bg-slate-50 text-slate-400")}>
+                <span>{c.icon}</span><b className="tabular-nums">{c.n}</b><span className="truncate">{c.label}</span>
+              </div>
+            ))}
+          </div>
           <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
             {now.length ? now.map(row) : <div className="px-3 py-2 text-sm text-slate-400">No one else right now</div>}
           </div>
@@ -122,7 +135,7 @@ function ActiveUsers({ users }) {
             <div className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider bg-slate-50 border-y border-slate-100">Earlier this hour · {earlier.length}</div>
             <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">{earlier.map(row)}</div>
           </>}
-          <div className="px-3 py-2 text-[11px] text-slate-400 border-t border-slate-100">Online = app open on screen in the last 2 minutes. Only admins see this.</div>
+          <div className="px-3 py-2 text-[11px] text-slate-400 border-t border-slate-100">Online = app open on screen in the last 2 minutes. {scope === "admin" ? "Rota Leads see only Secondary members and Volunteers." : "You see Secondary members and Volunteers."}</div>
         </div>
       )}
     </div>
@@ -459,7 +472,7 @@ function App() {
       if (stopped || document.visibilityState !== "visible" || !DB.token) return;
       try {
         const res = await DB.rpc("rota_presence", { p_token: DB.token });
-        if (!stopped && res && Array.isArray(res.users)) setOnlineUsers(userRole === "admin" ? res.users : null);
+        if (!stopped && res && Array.isArray(res.users)) setOnlineUsers(userRole === "admin" || userRole === "rota-lead" ? res.users : null);
       } catch (e) { /* SQL not installed yet, or offline: no pill */ }
     };
     ping();
@@ -627,7 +640,7 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              {isAdmin && <ActiveUsers users={onlineUsers}/>}
+              {(isAdmin || isRotaLead) && <ActiveUsers users={onlineUsers} scope={isAdmin ? "admin" : "lead"}/>}
               <div className="text-right">
                 <div className="text-xs md:text-sm font-bold text-white leading-tight">{roleBadge.icon} {currentUser?.name || "Admin"}</div>
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${roleBadge.cls}`}>{roleBadge.label}</span>
