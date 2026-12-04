@@ -501,7 +501,7 @@ function App() {
                : isRotaLead ? ["Rota","Volunteer"]
                : ["Volunteer"];
   const volunteerTabs = isApproved
-    ? ["Pooja Schedule","Services","Book Pooja","My Requests"]
+    ? ["Event Schedule","Services","Book Pooja","My Requests"]
     : ["Book Pooja","My Requests"];
   const rotaTabs = ["Rota Calendar","Rota Sheet","Requests"];
   const SUB_TABS = {
@@ -606,7 +606,7 @@ function App() {
           else {
             setTopTab("Volunteer");
             const approved = user.memberRole === "secondary" || user.approved !== false;
-            setSubTab(approved ? "Pooja Schedule" : "My Requests");
+            setSubTab(approved ? "Event Schedule" : "My Requests");
           }
           setAuthMode("done");
         }}
@@ -676,7 +676,7 @@ function App() {
         <div className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-2 flex gap-1.5 md:gap-0.5 py-2 md:py-0 md:pt-1 md:overflow-x-auto scrollbar-hide">
             {(SUB_TABS[topTab]||[]).map(s => {
-              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Sheet":"📋","Services":"🙏","Pooja Schedule":"🕉️","Book Pooja":"🪔"};
+              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Sheet":"📋","Services":"🙏","Event Schedule":"🕉️","Book Pooja":"🪔"};
               const badge = s==="Master Data" && pendingSwaps>0 ? pendingSwaps
                           : s==="Requests" && canManage && totalPendingRequests>0 ? totalPendingRequests
                           : s==="My Requests" && (newRequestsForMe+myPendingClarify)>0 ? (newRequestsForMe+myPendingClarify) : 0;
@@ -702,16 +702,16 @@ function App() {
             <span className="text-2xl flex-shrink-0">⏳</span>
             <div>
               <div className="font-bold text-amber-800">Account pending approval</div>
-              <p className="text-sm text-amber-700 mt-0.5">Your registration is awaiting admin approval. Once approved you will be able to see Services and Pooja Schedule. You can still send availability requests below.</p>
+              <p className="text-sm text-amber-700 mt-0.5">Your registration is awaiting admin approval. Once approved you will be able to see Services and Event Schedule. You can still send availability requests below.</p>
             </div>
           </div>
         )}
-        {subTab==="Dashboard"    && <Dashboard generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets}/>}
+        {subTab==="Dashboard"    && <Dashboard generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries}/>}
         {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries}/>}
         {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
         {subTab==="Services"        && <VolunteerServices sevas={sevas} onBook={id => { BOOK_START.serviceId = id; setTab("Book Pooja"); window.scrollTo(0, 0); }}/>}
-        {subTab==="Pooja Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
+        {subTab==="Event Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
         {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets}/>}
         {subTab==="Rota Sheet"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
@@ -1300,7 +1300,7 @@ function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
 }
 
 function Dashboard({ allSlots, rotas, members, activities, config, setTab, sponsorships=[], prasadham=[], priests=[], rotaSheets=[],
-                     generalOffers=[], hundi=[], budgets=[], cashInHand={} }) {
+                     generalOffers=[], hundi=[], budgets=[], cashInHand={}, itineraries=[] }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const todayStr = ymdOf(today);
   const [finPeriod, setFinPeriod] = useState("month");
@@ -1309,7 +1309,8 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
 
   // ── Rota window: today to 3 months ahead ──
   const horizon = new Date(today); horizon.setMonth(horizon.getMonth() + 3);
-  const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon; });
+  const isClosed = s => !!closedOn(itineraries, ymdOf(s.date));   // temple closed that day: not counted
+  const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon && !isClosed(s); });
   const covered  = r => !!(r && (r.lead || r.committee));
   const unfilled = upcoming.filter(s => !covered(rotas[s.key]));
   const tbc      = upcoming.filter(s => { const r = rotas[s.key] || {}; return (r.lead && r.leadConfirmed === false) || ((r.secondary||[]).length && r.secondaryConfirmed === false); });
@@ -1327,7 +1328,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const pendingBookings = generalOffers.filter(x => isBooking(x) && x.status==="pending").length;
   const pendingMembers  = members.filter(m => m.approved===false).length;
   const openSheets      = rotaSheets.filter(s => s.status !== "closed" && ymdOf(s.date) && ymdOf(s.date) < todayStr).length;
-  const next8 = allSlots.filter(s => new Date(s.date) >= today).slice(0, 8);
+  const next8 = allSlots.filter(s => new Date(s.date) >= today && !isClosed(s)).slice(0, 8);
   const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
   // Rota days (one per date) in the next 3 months with no sponsor booked or service paid
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
@@ -1445,7 +1446,8 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold text-slate-800">{next.isSpecial?"⭐ ":""}{next.label}</span>
                   {isThisWeek && <span className="text-xs bg-indigo-600 text-white px-2 py-0.5 rounded-full font-bold">This week</span>}
-                  {!lead && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-semibold">⚠ No lead</span>}
+                  {closedOn(itineraries, nextDateStr) ? <span className="text-xs bg-red-600 text-white px-2 py-0.5 rounded-full font-bold">🚫 Temple closed</span>
+                    : !lead && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-semibold">⚠ No lead</span>}
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-1.5">
                   <div className="flex items-center gap-2">
@@ -5114,7 +5116,7 @@ const MD_SECTIONS = [
   { key:"services",     label:"🙏 Services",        desc:"Services & charges" },
   { key:"sponsorships", label:"🤝 Sponsorships",    desc:"Donors & schedules" },
   { key:"inventory",    label:"📦 Inventory",       desc:"Stock & items" },
-  { key:"itinerary",    label:"🕉️ Pooja Schedule",  desc:"Order of service & timings" },
+  { key:"itinerary",    label:"🕉️ Event Schedule",  desc:"Poojas, events & closures" },
   { key:"prasadham",    label:"🍛 Prasadham",       desc:"Providers & payments" },
   { key:"priests",      label:"🔔 Priests",         desc:"Priests & fees" },
   { key:"bookings",     label:"🪔 Pooja Bookings",  desc:"Requests from devotees" },
@@ -10279,7 +10281,7 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
   // Bookable days: Sundays and special days from today, up to a year ahead
   const yearOn = new Date(); yearOn.setFullYear(yearOn.getFullYear() + 1); const lastDay = localDay(yearOn);
   const rotaDays = rotaDayRows(new Date().getFullYear(), new Date().getFullYear() + 1, specials)
-    .filter(r => r.day >= today && r.day <= lastDay)
+    .filter(r => r.day >= today && r.day <= lastDay && !closedOn(itineraries, r.day))
     .map(r => { const pj = itineraryOn(itineraries, r.day); const names = [...r.occasions, ...(pj && !r.occasions.includes(pj.title) ? [pj.title] : [])];
       return { day:r.day, label:new Date(r.day + "T12:00:00").toLocaleDateString("en-GB",{ weekday:"short", day:"numeric", month:"short", year:"numeric" }) + (names.length ? " · ⭐ " + names.join(", ") : "") }; });
   const isRotaDay = d => rotaDays.some(r => r.day === d);
@@ -10533,9 +10535,11 @@ function VolunteerServices({ sevas, onBook }) {
   );
 }
 
-// ─── Volunteer: Pooja Schedule (read-only, published only) ─────────────────
-// Published itinerary set for a date ("YYYY-MM-DD"), if any
-const itineraryOn = (itineraries, day) => (itineraries || []).find(it => it.published && it.date && it.date === day) || null;
+// ─── Volunteer: Event Schedule (read-only, published only) ─────────────────
+// Published event set for a date ("YYYY-MM-DD"), if any; a temple closure wins
+const isClosure = it => !!it && it.kind === "closure";
+const closedOn = (itineraries, day) => (itineraries || []).find(it => it.published && isClosure(it) && it.date === day) || null;
+const itineraryOn = (itineraries, day) => closedOn(itineraries, day) || (itineraries || []).find(it => it.published && it.date && it.date === day) || null;
 const itinWhen = it => it && it.date
   ? new Date(it.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) + (it.time ? " · " + it.time : "")
   : "";
@@ -10543,6 +10547,17 @@ const itinWhen = it => it && it.date
 // A rota day showing its dated pooja (Rota Calendar day, rota day details)
 function DayPooja({ itinerary, compact = false }) {
   if (!itinerary) return null;
+  if (isClosure(itinerary)) {
+    if (compact) return <div className="text-xs bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 mb-2 font-bold">🚫 Temple closed{itinerary.title ? " — " + itinerary.title : ""}</div>;
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-2xl px-4 py-3">
+        <div className="text-xs font-bold text-red-700 uppercase tracking-wider">🚫 Temple closed this day</div>
+        <div className="font-bold text-slate-800 mt-0.5">{itinerary.title}</div>
+        <div className="text-xs text-slate-600">{itinWhen(itinerary)}</div>
+        {itinerary.description ? <div className="text-xs text-slate-600 mt-1">{itinerary.description}</div> : null}
+      </div>
+    );
+  }
   if (compact) return <div className="text-xs text-orange-700 font-semibold mb-2">🕉 Pooja: {itinerary.title}{itinerary.time ? " · " + itinerary.time : ""}</div>;
   return (
     <div className="bg-orange-50 border border-orange-200 rounded-2xl px-4 py-3">
@@ -10556,21 +10571,24 @@ function DayPooja({ itinerary, compact = false }) {
 
 function ItineraryCard({ itin, upcoming }) {
   const [open, setOpen] = useState(false);
-  const items = itin.items || [];
+  const closed = isClosure(itin);
+  const items = closed ? [] : itin.items || [];
   return (
-    <div className={"bg-white rounded-2xl border shadow-sm overflow-hidden " + (upcoming ? "border-orange-200" : "border-slate-200")}>
-      <button onClick={() => setOpen(!open)} className={"w-full px-4 py-3 flex items-center gap-3 text-left " + (upcoming ? "bg-orange-50" : "bg-indigo-50")}>
-        <span className="text-xl flex-shrink-0">{upcoming ? "🪔" : "🕉"}</span>
+    <div className={"bg-white rounded-2xl border shadow-sm overflow-hidden " + (closed ? "border-red-200" : upcoming ? "border-orange-200" : "border-slate-200")}>
+      <button onClick={() => setOpen(!open)} className={"w-full px-4 py-3 flex items-center gap-3 text-left " + (closed ? "bg-red-50" : upcoming ? "bg-orange-50" : "bg-indigo-50")}>
+        <span className="text-xl flex-shrink-0">{closed ? "🚫" : upcoming ? "🪔" : "🕉"}</span>
         <div className="flex-1 min-w-0">
-          <div className="font-bold text-slate-800 truncate">{itin.title || "Pooja Schedule"}</div>
-          <div className="text-xs text-slate-500 truncate">{upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + " items"}</div>
+          {closed && <div className="text-[11px] font-bold text-red-700 uppercase tracking-wider">Temple closed</div>}
+          <div className="font-bold text-slate-800 truncate">{itin.title || "Event"}</div>
+          <div className="text-xs text-slate-500 truncate">{upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + (items.length === 1 ? " item" : " items")}</div>
         </div>
         <span className={"text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap flex-shrink-0 " + (open ? "bg-white text-slate-600" : "bg-indigo-600 text-white")}>{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
       {open && <>
         {itin.description ? <p className="px-5 pt-3 text-xs text-slate-500">{itin.description}</p> : null}
         <div className="divide-y divide-slate-100">
-          {items.length === 0 && <div className="px-5 py-4 text-sm text-slate-400">No order of service yet</div>}
+          {items.length === 0 && !closed && <div className="px-5 py-4 text-sm text-slate-400">No order of service yet</div>}
+          {closed && !itin.description && <div className="px-5 py-4 text-sm text-slate-600">The temple is closed on this day — no pooja or rota.</div>}
           {items.map((item, idx) => (
             <div key={idx} className="px-5 py-3 flex items-start gap-4">
               <div className="flex-shrink-0 w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold mt-0.5">{idx+1}</div>
@@ -10599,7 +10617,7 @@ function VolunteerItinerary({ itineraries }) {
       <div className="space-y-4 max-w-2xl">
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
           <div className="text-4xl mb-3">🕉</div>
-          <p className="font-semibold">No pooja schedule published yet</p>
+          <p className="font-semibold">No events published yet</p>
         </div>
       </div>
     );
@@ -10630,6 +10648,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var [formId,     setFormId]     = useState("");
   var [formDate,   setFormDate]   = useState("");
   var [formTime,   setFormTime]   = useState("");
+  var [formKind,   setFormKind]   = useState("");   // "" = pooja / event, "closure" = temple closed
   var [items,      setItems]      = useState([]);
   var [niName,     setNiName]     = useState("");
   var [niTime,     setNiTime]     = useState("");
@@ -10642,13 +10661,13 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
 
   var openNew = function() {
     var id = Math.random().toString(36).slice(2,9);
-    setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime("");
+    setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime(""); setFormKind("");
     setItems([]); setNiName(""); setNiTime(""); setNiNotes("");
     setEditId(id);
   };
 
   var openEdit = function(itin) {
-    setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||"");
+    setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||""); setFormKind(itin.kind||"");
     setItems(itin.items||[]); setNiName(""); setNiTime(""); setNiNotes("");
     setEditId(itin.id);
   };
@@ -10658,6 +10677,10 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var save = function() {
     if (!formTitle.trim()) { showToast("Title is required","error"); return; }
     if (formTime && !formDate) { showToast("Choose the date for this pooja, or clear the time","error"); return; }
+    var closure = formKind === "closure";
+    if (closure && !formDate) { showToast("Choose the rota day the temple is closed","error"); return; }
+    if (closure && !(new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; })))
+      { showToast("A closure is for a rota day — choose a Sunday or a special day","error"); return; }
     var prev = list.find(function(x){ return x.id === formId; }) || {};
     var specialKey = prev.specialKey || "";
     var own = specialKey ? specials.find(function(sp){ return sp.key === specialKey; }) : null;
@@ -10673,10 +10696,10 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     }
     if (nextSpecials && upSpecials) upSpecials(nextSpecials);
     var clash = formDate && formPub ? list.find(function(x){ return x.id !== formId && x.published && x.date === formDate; }) : null;
-    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items:items, published:formPub, date:formDate, time:formTime, specialKey:specialKey };
+    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items: closure ? [] : items, published:formPub, date:formDate, time: closure ? "" : formTime, specialKey:specialKey, kind: closure ? "closure" : "" };
     var others = list.filter(function(x){ return x.id !== formId; });
     saveList([...others, updated]);
-    showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash ? " — note: \"" + clash.title + "\" is also set for this date" : ""));
+    showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash && !closure && !isClosure(clash) ? " — note: \"" + clash.title + "\" is also set for this date" : ""));
     setEditId(null);
   };
 
@@ -10710,14 +10733,19 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     var isNew = !list.find(function(x){ return x.id===editId && x.title; });
     return (
       <div className="space-y-4 max-w-2xl">
-        <button onClick={function(){setEditId(null);}} className="text-sm text-indigo-600 hover:underline font-medium">← All Schedules</button>
+        <button onClick={function(){setEditId(null);}} className="text-sm text-indigo-600 hover:underline font-medium">← All Events</button>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <h3 className="font-bold text-slate-800">{isNew ? "New Pooja Schedule" : "Edit Pooja Schedule"}</h3>
+          <h3 className="font-bold text-slate-800">{isNew ? "New Event" : "Edit Event"}</h3>
+          <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
+            {[["","🕉 Pooja / event"],["closure","🚫 Temple closed"]].map(function(k){ return (
+              <button key={k[0]} onClick={function(){ setFormKind(k[0]); if (k[0]) setFormTime(""); }}
+                className={"flex-1 py-2 rounded-lg text-sm font-semibold " + (formKind===k[0] ? (k[0] ? "bg-red-600 text-white shadow-sm" : "bg-white text-indigo-700 shadow-sm") : "text-slate-500")}>{k[1]}</button>); })}
+          </div>
           <div>
             <label className="text-xs font-semibold text-slate-500 block mb-1">Title *</label>
             <input value={formTitle} onChange={function(e){setFormTitle(e.target.value);}}
-              placeholder="e.g. Sunday Pooja — Order of Service"
+              placeholder={formKind==="closure" ? "e.g. Temple closed — Christmas Day" : "e.g. Sunday Pooja — Order of Service"}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
           </div>
           <div>
@@ -10728,18 +10756,20 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">Date (for a one-off pooja)</label>
+              <label className="text-xs font-semibold text-slate-500 block mb-1">{formKind==="closure" ? "Rota day closed *" : "Date (for a one-off event)"}</label>
               <input type="date" value={formDate} onChange={function(e){setFormDate(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
-            <div>
+            <div className={formKind==="closure" ? "invisible" : ""}>
               <label className="text-xs font-semibold text-slate-500 block mb-1">Start time</label>
               <input type="time" value={formTime} onChange={function(e){setFormTime(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
           </div>
-          <p className="text-xs text-slate-400 -mt-2">{formDate
-            ? "This pooja replaces the regular one on that day in the Rota Calendar" + (new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; }) ? "." : ". It isn't a rota day, so it will be added as a special day.") + " It shows first on the Pooja Schedule screen until the day has passed."
+          <p className="text-xs text-slate-400 -mt-2">{formKind==="closure"
+            ? "Members see the closure on the Event Schedule once published. The day shows as closed in the Rota Calendar, isn't offered for Pooja bookings and isn't counted as unfilled on the dashboard."
+            : formDate
+            ? "This pooja replaces the regular one on that day in the Rota Calendar" + (new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; }) ? "." : ". It isn't a rota day, so it will be added as a special day.") + " It shows first on the Event Schedule screen until the day has passed."
             : "Leave the date empty for the regular pooja."}
             {formDate && <button onClick={function(){ setFormDate(""); setFormTime(""); }} className="ml-1 text-indigo-600 underline">Clear date</button>}</p>
           <label className="flex items-center gap-2 cursor-pointer">
@@ -10748,7 +10778,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
           </label>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        {formKind !== "closure" && <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 font-semibold text-slate-700 text-sm">Order of Service ({items.length} items)</div>
           {items.length === 0 && <div className="px-5 py-6 text-center text-slate-400 text-sm">No items yet — add below</div>}
           <div className="divide-y divide-slate-100">
@@ -10788,10 +10818,10 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
               + Add to Schedule
             </button>
           </div>
-        </div>
+        </div>}
 
         <div className="flex gap-3">
-          <button onClick={save} className="flex-1 bg-emerald-600 text-white rounded-xl py-3 text-sm font-bold hover:bg-emerald-700">Save Schedule</button>
+          <button onClick={save} className="flex-1 bg-emerald-600 text-white rounded-xl py-3 text-sm font-bold hover:bg-emerald-700">Save Event</button>
           <button onClick={function(){setEditId(null);}} className="px-5 bg-slate-100 text-slate-600 rounded-xl py-3 text-sm font-semibold hover:bg-slate-200">Cancel</button>
         </div>
       </div>
@@ -10803,7 +10833,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     <div className="space-y-4 max-w-2xl">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Pooja Schedules</h2>
+          <h2 className="text-xl font-bold text-slate-800">Event Schedule</h2>
           <p className="text-sm text-slate-500 mt-0.5">{list.filter(function(x){return x.published;}).length} published · {list.length} total</p>
         </div>
         <button onClick={openNew} className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700">+ New</button>
@@ -10812,7 +10842,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
       {list.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
           <div className="text-4xl mb-2">🕉</div>
-          <p className="font-semibold">No pooja schedules yet</p>
+          <p className="font-semibold">No events yet</p>
           <p className="text-sm mt-1">Click New to create one</p>
         </div>
       ) : (
@@ -10824,7 +10854,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
             }).map(function(itin) {
             var past = itin.date && itin.date < localDay(new Date());
             return (
-              <div key={itin.id} className={"bg-white rounded-2xl border shadow-sm p-4 " + (itin.date && !past ? "border-orange-200" : "border-slate-200") + (past ? " opacity-70" : "")}>
+              <div key={itin.id} className={"bg-white rounded-2xl border shadow-sm p-4 " + (isClosure(itin) && !past ? "border-red-200" : itin.date && !past ? "border-orange-200" : "border-slate-200") + (past ? " opacity-70" : "")}>
                 <div className="flex items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -10834,11 +10864,13 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
                         : <span className="text-xs bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">Draft</span>
                       }
                     </div>
-                    {itin.date
+                    {isClosure(itin)
+                      ? <p className="text-xs font-semibold mt-0.5 text-red-700">🚫 Temple closed · {itinWhen(itin)}{past ? " · past" : ""}</p>
+                      : itin.date
                       ? <p className="text-xs font-semibold mt-0.5 text-orange-700">🪔 {itinWhen(itin)}{past ? " · past" : ""}</p>
                       : <p className="text-xs font-semibold mt-0.5 text-indigo-600">🕉 Regular pooja{itin.time ? " · " + itin.time : ""}</p>}
                     {itin.description ? <p className="text-xs text-slate-400 mt-0.5">{itin.description}</p> : null}
-                    <p className="text-xs text-slate-400 mt-1">{(itin.items||[]).length} items</p>
+                    {!isClosure(itin) && <p className="text-xs text-slate-400 mt-1">{(itin.items||[]).length} items</p>}
                   </div>
                   <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end">
                     <button onClick={function(){togglePublish(itin.id);}}
@@ -10858,7 +10890,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
       {confirmDel ? (
         <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full space-y-4">
-            <h3 className="font-bold text-slate-800">Delete this pooja schedule?</h3>
+            <h3 className="font-bold text-slate-800">Delete this event?</h3>
             <p className="text-sm text-slate-500">"{confirmDel.title}" will be permanently deleted.</p>
             <div className="flex gap-3">
               <button onClick={function(){doDelete(confirmDel.id);}} className="flex-1 bg-red-600 text-white rounded-xl py-2.5 font-bold text-sm hover:bg-red-700">Delete</button>

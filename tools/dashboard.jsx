@@ -39,7 +39,7 @@ function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
 }
 
 function Dashboard({ allSlots, rotas, members, activities, config, setTab, sponsorships=[], prasadham=[], priests=[], rotaSheets=[],
-                     generalOffers=[], hundi=[], budgets=[], cashInHand={} }) {
+                     generalOffers=[], hundi=[], budgets=[], cashInHand={}, itineraries=[] }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const todayStr = ymdOf(today);
   const [finPeriod, setFinPeriod] = useState("month");
@@ -48,7 +48,8 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
 
   // ── Rota window: today to 3 months ahead ──
   const horizon = new Date(today); horizon.setMonth(horizon.getMonth() + 3);
-  const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon; });
+  const isClosed = s => !!closedOn(itineraries, ymdOf(s.date));   // temple closed that day: not counted
+  const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon && !isClosed(s); });
   const covered  = r => !!(r && (r.lead || r.committee));
   const unfilled = upcoming.filter(s => !covered(rotas[s.key]));
   const tbc      = upcoming.filter(s => { const r = rotas[s.key] || {}; return (r.lead && r.leadConfirmed === false) || ((r.secondary||[]).length && r.secondaryConfirmed === false); });
@@ -66,7 +67,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const pendingBookings = generalOffers.filter(x => isBooking(x) && x.status==="pending").length;
   const pendingMembers  = members.filter(m => m.approved===false).length;
   const openSheets      = rotaSheets.filter(s => s.status !== "closed" && ymdOf(s.date) && ymdOf(s.date) < todayStr).length;
-  const next8 = allSlots.filter(s => new Date(s.date) >= today).slice(0, 8);
+  const next8 = allSlots.filter(s => new Date(s.date) >= today && !isClosed(s)).slice(0, 8);
   const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
   // Rota days (one per date) in the next 3 months with no sponsor booked or service paid
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
