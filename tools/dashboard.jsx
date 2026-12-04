@@ -1,0 +1,208 @@
+// ─── Admin Dashboard ─────────────────────────────────────────────────────────
+// Next rota, things needing action, finance, rota & people, temple, and the
+// unfilled weeks of the next 3 months. Tiles open the screen they come from
+// (Master Data sections through MD_START).
+const MD_START = { section: null };
+const ymdOf = d => { const x = d instanceof Date ? d : new Date(d); return isNaN(x) ? "" : x.getFullYear() + "-" + String(x.getMonth()+1).padStart(2,"0") + "-" + String(x.getDate()).padStart(2,"0"); };
+const nOf = (n, one, many) => n + " " + (n === 1 ? one : many);
+const gbp0 = n => (n < 0 ? "−£" : "£") + Math.abs(Math.round(n || 0)).toLocaleString("en-GB");
+
+function DashSection({ title, right, children }) {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{title}</h3>
+        {right}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// One figure. tone colours the value; bar = 0..1 progress
+function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
+  const TONE = { slate:"text-slate-900", green:"text-emerald-700", red:"text-red-600", amber:"text-amber-700", indigo:"text-indigo-700" };
+  const BAR  = { slate:"bg-slate-400", green:"bg-emerald-500", red:"bg-red-500", amber:"bg-amber-500", indigo:"bg-indigo-500" };
+  return (
+    <button onClick={onClick} disabled={!onClick}
+      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 md:p-4 text-left w-full h-full min-w-0 flex flex-col justify-start enabled:hover:border-indigo-300 enabled:hover:shadow transition">
+      <div className="text-[11px] md:text-xs font-semibold text-slate-500 truncate">{label}</div>
+      <div className={"text-xl md:text-2xl font-extrabold tabular-nums leading-tight mt-1 truncate " + TONE[tone]}>{value}</div>
+      {bar != null && (
+        <div className="h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
+          <div className={"h-full rounded-full " + BAR[tone]} style={{ width: Math.max(0, Math.min(100, bar * 100)) + "%" }}/>
+        </div>
+      )}
+      {sub && <div className="text-[11px] md:text-xs text-slate-500 mt-1.5 leading-snug">{sub}</div>}
+    </button>
+  );
+}
+
+function Dashboard({ allSlots, rotas, members, activities, config, setTab, sponsorships=[], prasadham=[], priests=[], rotaSheets=[],
+                     generalOffers=[], hundi=[], budgets=[], cashInHand={} }) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayStr = ymdOf(today);
+  const [finPeriod, setFinPeriod] = useState("month");
+  const getName = id => members.find(m=>m.id===id)?.name||"—";
+  const openMD = section => { MD_START.section = section; setTab("Master Data"); };
+
+  // ── Rota window: today to 3 months ahead ──
+  const horizon = new Date(today); horizon.setMonth(horizon.getMonth() + 3);
+  const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon; });
+  const covered  = r => !!(r && (r.lead || r.committee));
+  const unfilled = upcoming.filter(s => !covered(rotas[s.key]));
+  const tbc      = upcoming.filter(s => { const r = rotas[s.key] || {}; return (r.lead && r.leadConfirmed === false) || ((r.secondary||[]).length && r.secondaryConfirmed === false); });
+
+  // ── Rota year coverage ──
+  const yearSlots   = allSlots.filter(s => new Date(s.date).getFullYear() === config.year);
+  const yearCovered = yearSlots.filter(s => covered(rotas[s.key])).length;
+
+  // ── Needs attention ──
+  const pendingReq = Object.values(rotas).reduce((t,r) =>
+      t + (r.slotRequests||[]).filter(x=>x.status==="pending").length
+        + Object.values(r.actInterest||{}).filter(x=>x && x.status==="pending").length, 0)
+    + generalOffers.filter(x => x.status==="pending" && !isSwap(x) && !isBooking(x)).length;
+  const pendingSwaps    = generalOffers.filter(x => isSwap(x) && x.status==="pending").length;
+  const pendingBookings = generalOffers.filter(x => isBooking(x) && x.status==="pending").length;
+  const pendingMembers  = members.filter(m => m.approved===false).length;
+  const openSheets      = rotaSheets.filter(s => s.status !== "closed" && ymdOf(s.date) && ymdOf(s.date) < todayStr).length;
+  const next8 = allSlots.filter(s => new Date(s.date) >= today).slice(0, 8);
+  const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
+  const attention = [
+    { n:pendingReq,      icon:"📥", one:"volunteer request",            many:"volunteer requests",            go:()=>setTab("Requests") },
+    { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
+    { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
+    { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
+    { n:tbc.length,      icon:"⏳", one:"week still TBC in the next 3 months", many:"weeks still TBC in the next 3 months", go:()=>setTab("Rota Calendar") },
+    { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
+    { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
+  ].filter(a => a.n > 0);
+
+  // ── Finance (closed Rota Sheets + hundi counts) ──
+  const inPeriod = d => { const s = ymdOf(d); return finPeriod === "month" ? s.slice(0,7) === todayStr.slice(0,7) : s.slice(0,4) === todayStr.slice(0,4); };
+  const amt = (o, f="amount") => parseFloat((o||{})[f] || 0) || 0;
+  const closed  = rotaSheets.filter(s => s.status === "closed" && inPeriod(s.date));
+  const archana = closed.reduce((t,s) => t + amt(s.archanaTickets), 0);
+  const donate  = closed.reduce((t,s) => t + amt(s.donationBook), 0);
+  const hundiIn = closed.reduce((t,s) => t + amt(s.hundi), 0) + hundi.filter(h => inPeriod(h.date + "T12:00:00")).reduce((t,h) => t + amt(h), 0);
+  const income  = archana + donate + hundiIn;
+  const expense = closed.reduce((t,s) => t + amt(s.expenseVouchers), 0);
+  const cash    = DENOMS.reduce((t,d) => t + parseFloat((cashInHand||{})[d.label] || 0) * d.val, 0);
+  const periodName = finPeriod === "month" ? today.toLocaleDateString("en-GB",{month:"long"}) : String(today.getFullYear());
+
+  // ── Temple ──
+  const yr = today.getFullYear();
+  const spons = sponsorships.flatMap(a => (a.donations||[]).map(d => ({ d, st:sponsorStatus(sponsorDates(d)) })));
+  const activeSp = spons.filter(x => x.st.status === "Active" || x.st.status === "Upcoming");
+  const activeSpAmt = activeSp.reduce((t,x) => t + amt(x.d), 0);
+  const yrBudgets = budgets.filter(b => b.year === yr);
+  const funding = budgetFunding(sponsorships);
+  const budgetCostT = yrBudgets.reduce((t,b) => t + budgetCost(b), 0);
+  const budgetGot   = yrBudgets.reduce((t,b) => t + ((funding[b.id]||{}).total || 0), 0);
+  const bookingsMonth = generalOffers.filter(o => isBooking(o) && o.status === "accepted" && String(o.date||"").slice(0,7) === todayStr.slice(0,7));
+  const nextPrasadham = next8.length - (prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : next8.length);
+
+  // ── People ──
+  const active = members.filter(m => m.approved !== false && m.approved !== "rejected");
+  const nLead = active.filter(m=>m.role==="primary").length, nSec = active.filter(m=>m.role==="secondary").length, nVol = active.filter(m=>m.role==="volunteer").length;
+  const sheetsYear = rotaSheets.filter(s => ymdOf(s.date).slice(0,4) === String(yr));
+
+  return (
+    <div className="space-y-6 max-w-5xl">
+/*NEXT_ROTA*/
+
+      {/* ── Needs attention ── */}
+      <DashSection title="Needs attention">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+          {attention.length === 0 && (
+            <div className="px-4 py-3.5 flex items-center gap-3 text-sm text-emerald-700 font-semibold"><span className="text-lg">✅</span>Nothing waiting — all clear</div>
+          )}
+          {attention.map((a, i) => (
+            <button key={i} onClick={a.go} className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-slate-50">
+              <span className="text-lg w-6 text-center flex-shrink-0">{a.icon}</span>
+              <span className="flex-1 min-w-0 text-sm text-slate-700"><b className="text-slate-900 tabular-nums">{a.n}</b> {a.n === 1 ? a.one : a.many}</span>
+              <span className="text-slate-300 text-lg flex-shrink-0">›</span>
+            </button>
+          ))}
+        </div>
+      </DashSection>
+
+      {/* ── Finance ── */}
+      <DashSection title={"Finance · " + periodName} right={
+        <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
+          {[["month","Month"],["year","Year"]].map(([k,l]) => (
+            <button key={k} onClick={()=>setFinPeriod(k)} className={"px-3 py-1 rounded-md text-xs font-semibold " + (finPeriod===k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{l}</button>
+          ))}
+        </div>}>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
+          <Kpi label="Income" value={gbp0(income)} tone="green" onClick={()=>openMD("finance")}
+            sub={"Archana " + gbp0(archana) + " · Donations " + gbp0(donate) + " · Hundi " + gbp0(hundiIn)}/>
+          <Kpi label="Expenses" value={gbp0(expense)} tone={expense ? "red" : "slate"} onClick={()=>openMD("finance")}
+            sub={closed.length + " closed sheet" + (closed.length===1?"":"s")}/>
+          <Kpi label="Net" value={gbp0(income - expense)} tone={income - expense < 0 ? "red" : "indigo"} onClick={()=>openMD("finance")}
+            sub="Income less expenses"/>
+          <Kpi label="Cash in hand" value={gbp0(cash)} onClick={()=>openMD("cash")} sub="From the last count"/>
+        </div>
+      </DashSection>
+
+      {/* ── Rota & people ── */}
+      <DashSection title={"Rota & people · " + config.year}>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
+          <Kpi label="Weeks covered" value={yearCovered + " / " + yearSlots.length} tone={yearCovered === yearSlots.length ? "green" : "indigo"}
+            bar={yearSlots.length ? yearCovered / yearSlots.length : 0} onClick={()=>setTab("Rota Calendar")}
+            sub={yearSlots.length - yearCovered + " without a Rota Lead"}/>
+          <Kpi label="Confirmed (next 3 months)" value={(upcoming.length - unfilled.length - tbc.length) + " / " + upcoming.length}
+            tone={tbc.length ? "amber" : "green"} bar={upcoming.length ? (upcoming.length - unfilled.length - tbc.length) / upcoming.length : 0}
+            onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " TBC · " + unfilled.length + " unfilled"}/>
+          <Kpi label="Members" value={active.length} onClick={()=>openMD("members")}
+            sub={nOf(nLead,"lead","leads") + " · " + nSec + " secondary · " + nOf(nVol,"volunteer","volunteers")}/>
+          <Kpi label="Rota Sheets" value={sheetsYear.filter(s=>s.status==="closed").length} onClick={()=>setTab("Rota Sheet")}
+            sub={"closed in " + yr + (openSheets ? " · " + openSheets + " past one" + (openSheets===1?"":"s") + " still open" : "")}/>
+        </div>
+      </DashSection>
+
+      {/* ── Temple ── */}
+      <DashSection title="Temple">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
+          <Kpi label="Sponsorships" value={activeSp.length} onClick={()=>openMD("sponsorships")}
+            sub={"active or upcoming · " + gbp0(activeSpAmt)}/>
+          <Kpi label={"Budgets " + yr} value={budgetCostT ? Math.round(budgetGot / budgetCostT * 100) + "%" : "—"}
+            tone={budgetCostT && budgetGot >= budgetCostT ? "green" : "amber"} bar={budgetCostT ? Math.max(budgetGot / budgetCostT, 0.02) : null}
+            onClick={()=>openMD("finance")} sub={budgetCostT ? gbp0(budgetGot) + " of " + gbp0(budgetCostT) + " funded" : "No budgets set"}/>
+          <Kpi label="Pooja bookings" value={bookingsMonth.length} onClick={()=>openMD("bookings")}
+            sub={"accepted for " + today.toLocaleDateString("en-GB",{month:"long"}) + (pendingBookings ? " · " + pendingBookings + " waiting" : "")}/>
+          <Kpi label="Prasadham planned" value={nextPrasadham + " / " + next8.length} tone={nextPrasadham === next8.length ? "green" : "amber"}
+            bar={next8.length ? nextPrasadham / next8.length : 0} onClick={()=>openMD("prasadham")} sub="next rota days"/>
+        </div>
+      </DashSection>
+
+      {/* ── Unfilled weeks ── */}
+      <DashSection title="Unfilled · next 3 months">
+        {unfilled.length > 0 ? (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <span className="text-2xl leading-none">⚠️</span>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-red-700">{unfilled.length} slot{unfilled.length>1?"s":""} unfilled</div>
+                <div className="text-red-500 text-sm">{upcoming.length - unfilled.length} of {upcoming.length} have a Rota Lead</div>
+              </div>
+              <button onClick={()=>setTab("Rota Calendar")} className="text-xs bg-red-600 text-white px-3 py-2 rounded-lg font-semibold hover:bg-red-700 flex-shrink-0">Fill now →</button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {unfilled.map(s => (
+                <span key={s.key} className="text-xs bg-white border border-red-200 text-red-700 rounded-lg px-2 py-1 font-medium">
+                  {new Date(s.date).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}{s.isSpecial ? " ⭐ " + s.label : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
+            <span className="text-2xl">🎉</span>
+            <span className="font-semibold text-emerald-700 text-sm">All {upcoming.length} rota days in the next 3 months have a Rota Lead</span>
+          </div>
+        )}
+      </DashSection>
+    </div>
+  );
+}
