@@ -5643,13 +5643,13 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
   const [form, setForm]   = useState(blank);
   const [editId, setEditId] = useState(null);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState([]);   // [] = All; else any of "admin","primary","secondary","volunteer"
   const [confirmDel, setConfirmDel] = useState(null);
   const [listOpen, setListOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
 
   const filtered = members
-    .filter(m => roleFilter==="all" || (roleFilter==="admin" ? !!m.isAdmin : m.role===roleFilter))
+    .filter(m => roleFilter.length===0 || roleFilter.some(r => r==="admin" ? !!m.isAdmin : m.role===r))
     .filter(m => !search || (m.name+m.email+m.phone).toLowerCase().includes(search.toLowerCase()))
     .sort(function(a,b){ var pa = (a.approved===false||a.approved==="rejected") ? -1 : 1; var pb = (b.approved===false||b.approved==="rejected") ? -1 : 1; return pa - pb; });
 
@@ -5672,7 +5672,9 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
   const cancel = () => { setEditId(null); setForm(blank); };
   const MEMBER_FILTERS = [["all","All"],["admin","⚙️ Admin"],["primary","🎯 Rota Lead"],["secondary","🟣 Secondary"],["volunteer","🙋 Volunteer"]];
   const printMembers = () => {
-    const label = roleFilter==="all" ? "All members" : roleFilter==="admin" ? "Admins" : roleFilter==="secondary" ? "Secondary members" : roleLabel(roleFilter) + "s";
+    const plural = { admin:"Admins", primary:"Rota Leads", secondary:"Secondary", volunteer:"Volunteers" };
+    const label = roleFilter.length===0 ? "All members"
+      : MEMBER_FILTERS.filter(([r])=>roleFilter.includes(r)).map(([r])=>plural[r]).join(" + ");
     const list = filtered.slice().sort((a,b)=>a.name.localeCompare(b.name));
     const status = m => m.approved===false ? "Pending" : m.approved==="rejected" ? "Declined" : "Active";
     const ok = printTableReport({
@@ -5747,8 +5749,8 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
             className="basis-full md:basis-auto flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
           <div className="flex flex-wrap bg-slate-100 rounded-lg p-0.5 gap-0.5">
             {MEMBER_FILTERS.map(([r,l])=>(
-              <button key={r} onClick={()=>setRoleFilter(r)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${roleFilter===r?"bg-white text-slate-700 shadow-sm":"text-slate-500 hover:text-slate-700"}`}>
+              <button key={r} onClick={()=>setRoleFilter(r==="all" ? [] : roleFilter.includes(r) ? roleFilter.filter(x=>x!==r) : [...roleFilter, r])}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${(r==="all" ? roleFilter.length===0 : roleFilter.includes(r))?"bg-white text-slate-700 shadow-sm":"text-slate-500 hover:text-slate-700"}`}>
                 {l}
               </button>
             ))}
