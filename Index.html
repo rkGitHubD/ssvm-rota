@@ -1410,12 +1410,23 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
   const upcomingDays = upDays.map(g => g.day);
   const unsponsored = upcomingDays.filter(day => !sponsoredDays.has(day) && servicePaidOn(rotaSheets, day).length === 0).length;
+  // Next special occasion or dated pooja/event (not a closure), from today
+  const nextOccasion = (() => {
+    const c = [];
+    allSlots.forEach(s => { if (s.isSpecial && ymdOf(s.date) >= todayStr && !isClosed(s)) c.push({ day: ymdOf(s.date), name: s.label || s.tag || "Special occasion" }); });
+    itineraries.forEach(it => { if (it.published && it.date && !isClosure(it) && it.date >= todayStr) c.push({ day: it.date, name: it.title || "Pooja", time: it.time }); });
+    c.sort((a, b) => a.day < b.day ? -1 : 1);
+    if (!c.length) return null;
+    const names = [...new Set(c.filter(x => x.day === c[0].day).map(x => x.name))];
+    const days = Math.round((new Date(c[0].day + "T12:00:00") - new Date(todayStr + "T12:00:00")) / 86400000);
+    return { day: c[0].day, names, days, time: c[0].time };
+  })();
   const attention = [
     { n:pendingReq,      icon:"📥", one:"volunteer request",            many:"volunteer requests",            go:()=>setTab("Requests") },
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
-    { n:toConfirm,       icon:"⏳", one:"week still to be confirmed on the rota in the next 3 months", many:"weeks still to be confirmed on the rota in the next 3 months", go:()=>setTab("Rota Calendar") },
+    { n:toConfirm,       icon:"⏳", one:"week in the next 3 months isn't confirmed yet", many:"weeks in the next 3 months aren't confirmed yet", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
     { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
@@ -1529,6 +1540,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
                   <div className="flex items-center gap-2">
                     <span className="text-slate-400 text-xs font-medium">🎯 Rota Lead</span>
                     {lead ? <span className="font-semibold text-emerald-700 text-sm">{lead}</span>
+                          : closedOn(itineraries, nextDateStr) ? <span className="text-slate-400 text-xs">Not needed — temple closed</span>
                           : <span className="font-semibold text-red-400 text-sm">Not assigned</span>}
                   </div>
                   <div className="flex items-center gap-2">
@@ -1572,6 +1584,17 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
       {/* ── Needs attention ── */}
       <DashSection title="Needs attention">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+          {nextOccasion && (
+            <button onClick={()=>setTab("Rota Calendar")} className="w-full px-4 py-3 flex items-center gap-3 text-left bg-violet-50 hover:bg-violet-100">
+              <span className="text-lg w-6 text-center flex-shrink-0">🪔</span>
+              <span className="flex-1 min-w-0 text-sm text-slate-700">
+                <b className="text-violet-800">{nextOccasion.days === 0 ? "Today" : nextOccasion.days === 1 ? "Tomorrow" : nextOccasion.days + " days"}</b>
+                {nextOccasion.days > 1 ? " to " : ": "}<b className="text-slate-900">{nextOccasion.names.join(" & ")}</b>
+                <span className="text-slate-500"> · {new Date(nextOccasion.day + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })}{nextOccasion.time ? " " + nextOccasion.time : ""}</span>
+              </span>
+              <span className="text-slate-300 text-lg flex-shrink-0">›</span>
+            </button>
+          )}
           {attention.length === 0 && (
             <div className="px-4 py-3.5 flex items-center gap-3 text-sm text-emerald-700 font-semibold"><span className="text-lg">✅</span>Nothing waiting — all clear</div>
           )}
@@ -1923,6 +1946,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                 const isToday  = cellDate.getTime() === today.getTime();
                 const s        = daySlotMap[day];
                 const r        = s ? (rotas[s.key]||{}) : null;
+                const closed   = !!(s && closedOn(itineraries, localDay(cellDate)));   // temple closed: no lead needed
                 const filled   = r?.lead;
                 const tbc      = filled && r.leadConfirmed === false;   // assigned, not yet agreed
                 const special  = s?.isSpecial;
@@ -1942,6 +1966,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                 else if (personFilter && personInSlot)  bg = "bg-indigo-50";
                 else if (isPast && s)      bg = "bg-slate-50";
                 else if (isPast)           bg = "bg-slate-50";
+                else if (closed)           bg = "bg-slate-100";
                 else if (special)          bg = "bg-violet-100";
                 else if (s && tbc)         bg = "bg-amber-50";
                 else if (s && filled)      bg = "bg-emerald-50";
@@ -1950,6 +1975,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                 const isLastCol = (firstDay + i) % 7 === 6; // Sun is last col
                 // Phone: one coloured dot per rota day instead of text
                 const dotCls = personFilter && personInSlot ? "bg-indigo-500"
+                             : closed ? "bg-slate-400"
                              : special ? "bg-violet-600"
                              : tbc ? "bg-amber-400" : filled  ? "bg-emerald-500" : "bg-red-400";
 
@@ -1984,7 +2010,9 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                           if ((r.secondary||[]).includes(personFilter)) roles.push("🟣 Secondary");
                           return <div className="font-bold text-indigo-700 truncate text-xs">{roles.join(" · ")}</div>;
                         })()}
-                        {(!personFilter || !personInSlot) && (leadName
+                        {(!personFilter || !personInSlot) && (closed && !leadName
+                          ? <div className="font-semibold text-slate-500 truncate">🚫 Closed</div>
+                          : leadName
                           ? <div className={`font-semibold truncate ${isPast?"text-slate-400":"text-emerald-700"}`}>🎯 {leadName}</div>
                           : <div className={`font-semibold ${isPast?"text-slate-400":"text-red-500"}`}>⚠ No lead</div>)}
                         {volCount > 0 && (
@@ -2007,6 +2035,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
               <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full md:rounded-sm bg-emerald-500 md:bg-emerald-100 md:border md:border-emerald-300 inline-block"/>Lead agreed</span>
               <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full md:rounded-sm bg-amber-400 md:bg-amber-100 md:border md:border-amber-300 inline-block"/>TBC — awaiting agreement</span>
               <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full md:rounded-sm bg-red-400 md:bg-red-100 md:border md:border-red-300 inline-block"/>No lead yet</span>
+              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full md:rounded-sm bg-slate-400 md:bg-slate-100 md:border md:border-slate-300 inline-block"/>Temple closed</span>
               <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full md:rounded-sm bg-violet-600 md:bg-violet-100 md:border md:border-violet-400 inline-block"/>Special</span>
               {personFilter && <span className="flex items-center gap-1.5 md:hidden"><span className="w-3 h-3 rounded-full bg-indigo-500 inline-block"/>You're on</span>}
               <span className="hidden md:flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-300 opacity-50 inline-block"/>Past</span>
@@ -2028,7 +2057,8 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                   {new Date(slot.date).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})}
                   &nbsp;·&nbsp;{config.startTime}
                 </p>
-                {rota.lead && rota.leadConfirmed === false
+                {closedOn(itineraries, localDay(slot.date)) && !rota.lead ? null
+                  : rota.lead && rota.leadConfirmed === false
                   ? <div className="text-xs bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-2 font-semibold text-amber-700">🎯 {name(rota.lead)} · TBC</div>
                   : rota.lead
                   ? <div className="text-xs bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-2 font-semibold text-emerald-700">🎯 {name(rota.lead)}</div>
@@ -2070,6 +2100,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                             <span className="text-slate-400">{new Date(s.date).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}</span>
                             {r.lead
                               ? <span className="text-emerald-600 font-medium">✓ {name(r.lead)}</span>
+                              : closedOn(itineraries, localDay(s.date)) ? <span className="text-slate-500 font-medium">🚫 Closed</span>
                               : <span className="text-red-500 font-medium">No lead</span>}
                           </div>
                         </div>
@@ -2307,7 +2338,9 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                       <div className="flex items-center gap-3 text-xs text-slate-400 mt-0.5 flex-wrap">
                         <span>{new Date(s.date).toLocaleDateString("en-GB",{weekday:"long"})}</span>
                         {(rotas[s.key]||{}).lead && <span className="text-emerald-600 font-medium">🎯 {name((rotas[s.key]||{}).lead)}</span>}
-                        {!(rotas[s.key]||{}).lead && <span className="text-red-500 font-medium">⚠ No lead</span>}
+                        {!(rotas[s.key]||{}).lead && (closedOn(itineraries, localDay(s.date))
+                          ? <span className="text-slate-500 font-semibold">🚫 Temple closed</span>
+                          : <span className="text-red-500 font-medium">⚠ No lead</span>)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -3938,6 +3971,7 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">🎯 Rota Lead</h3>
             {lead
               ? <div className="flex items-center gap-3"><Avatar name={lead.name} size="md"/><div><div className="font-semibold text-slate-800">{lead.name}</div><div className="text-xs text-slate-400">{roleLabel(lead.role)}</div></div></div>
+              : closedOn(itineraries, localDay(slot.date)) ? <p className="text-slate-400 text-sm italic">Not needed — temple closed</p>
               : <p className="text-slate-400 text-sm italic">No lead assigned yet</p>}
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -5226,7 +5260,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
         ))}
       </div>
       {section==="members"      && <MDMembers     members={members} upMembers={upMembers} showToast={showToast} config={config}/>}
-      {section==="assignments"  && <MDAssignments members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} showToast={showToast} specials={specials} upSpecials={upSpecials} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} upConfig={upConfig}/>}
+      {section==="assignments"  && <MDAssignments members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} showToast={showToast} specials={specials} upSpecials={upSpecials} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} upConfig={upConfig} itineraries={itineraries}/>}
       {section==="activities"   && <MDActivities  activities={activities} upActs={upActs} members={members} showToast={showToast}/>}
       {section==="registers"    && <MDRegisters   registers={registers} upRegs={upRegs} regEntries={regEntries} members={members} showToast={showToast}/>}
       {section==="cash"         && <MDCashInHand  cashInHand={cashInHand} upCashInHand={upCashInHand} rotaSheets={rotaSheets} showToast={showToast}/>}
@@ -6566,7 +6600,7 @@ function SwapPlanner({ members, rotas, upRotas, allSlots, generalOffers, upGener
 // ─── Rota schedule for a year: A4, headings repeated on every page ────────────
 // Status per role: Done (week is over), Confirmed (someone assigned) or TBC (nobody yet)
 function printRotaSchedule(year, opts = {}) {
-  const { rotas = {}, members = [], specials = [], config = {} } = opts;
+  const { rotas = {}, members = [], specials = [], config = {}, itineraries = [] } = opts;
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
   const name = id => (members.find(m => m.id === id) || {}).name || "";
   const today = new Date(); today.setHours(0,0,0,0);
@@ -6588,6 +6622,13 @@ function printRotaSchedule(year, opts = {}) {
     // A Sunday that is also a special occasion: use whichever has the assignment
     const r = { ...(sl.specialsHere.length ? rotas[sl.specialsHere[0].key] || {} : {}), ...Object.fromEntries(Object.entries(rotas[sl.key] || {}).filter(([k, v]) => typeof v === "boolean" || (Array.isArray(v) ? v.length : v))) };
     const done = new Date(sl.date) < today;
+    const closure = closedOn(itineraries, localDay(sl.date));
+    if (closure && !r.lead && !r.committee) {   // temple closed: no rota needed
+      if (done) counts.done++;
+      return "<tr class='" + (done ? "past" : "") + "'><td>" + new Date(sl.date).toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })
+        + "</td><td>—</td><td class='st'>—</td><td>—</td><td class='st'>—</td><td class='occ'><b>🚫 Temple closed</b>"
+        + (closure.title && !/closed/i.test(closure.title) ? " — " + esc(closure.title) : "") + "</td></tr>";
+    }
     const lead = r.committee ? "Committee" : name(r.lead), sec = (r.secondary || []).map(name).filter(Boolean).join(", ");
     // Generated weeks are saved unconfirmed (leadConfirmed / secondaryConfirmed false) until confirmed
     const leadOk = !!lead && r.leadConfirmed !== false, secOk = !!sec && r.secondaryConfirmed !== false;
@@ -6969,7 +7010,7 @@ function RotaGenerator({ members, rotas, upRotas, specials, config, upConfig, sh
   );
 }
 
-function MDAssignments({ members, rotas, upRotas, allSlots, showToast, specials, upSpecials, generalOffers=[], upGeneralOffers, config={}, upConfig }) {
+function MDAssignments({ members, rotas, upRotas, allSlots, showToast, specials, upSpecials, generalOffers=[], upGeneralOffers, config={}, upConfig, itineraries=[] }) {
   const [schedYear, setSchedYear] = useState(config.year || new Date().getFullYear());
   // Sharing needs a fresh tap, so the PDF is made on the first tap and sent on the second
   const [waFile, setWaFile] = useState(null);
@@ -7037,7 +7078,7 @@ function MDAssignments({ members, rotas, upRotas, allSlots, showToast, specials,
         className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">
         {[-1,0,1].map(d => (config.year || new Date().getFullYear()) + d).map(y => <option key={y} value={y}>{y}</option>)}
       </select>
-      <button onClick={()=>{ if (!printRotaSchedule(schedYear, { rotas, members, specials, config })) showToast("Allow pop-ups to print","error"); }}
+      <button onClick={()=>{ if (!printRotaSchedule(schedYear, { rotas, members, specials, config, itineraries })) showToast("Allow pop-ups to print","error"); }}
         className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold">Print / PDF</button>
       {waFile ? (
         <button onClick={sendWaPdf} className="bg-[#25D366] hover:bg-[#1EBE5A] text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 animate-pulse">

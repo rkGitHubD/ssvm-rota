@@ -87,12 +87,23 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
   const upcomingDays = upDays.map(g => g.day);
   const unsponsored = upcomingDays.filter(day => !sponsoredDays.has(day) && servicePaidOn(rotaSheets, day).length === 0).length;
+  // Next special occasion or dated pooja/event (not a closure), from today
+  const nextOccasion = (() => {
+    const c = [];
+    allSlots.forEach(s => { if (s.isSpecial && ymdOf(s.date) >= todayStr && !isClosed(s)) c.push({ day: ymdOf(s.date), name: s.label || s.tag || "Special occasion" }); });
+    itineraries.forEach(it => { if (it.published && it.date && !isClosure(it) && it.date >= todayStr) c.push({ day: it.date, name: it.title || "Pooja", time: it.time }); });
+    c.sort((a, b) => a.day < b.day ? -1 : 1);
+    if (!c.length) return null;
+    const names = [...new Set(c.filter(x => x.day === c[0].day).map(x => x.name))];
+    const days = Math.round((new Date(c[0].day + "T12:00:00") - new Date(todayStr + "T12:00:00")) / 86400000);
+    return { day: c[0].day, names, days, time: c[0].time };
+  })();
   const attention = [
     { n:pendingReq,      icon:"📥", one:"volunteer request",            many:"volunteer requests",            go:()=>setTab("Requests") },
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
-    { n:toConfirm,       icon:"⏳", one:"week still to be confirmed on the rota in the next 3 months", many:"weeks still to be confirmed on the rota in the next 3 months", go:()=>setTab("Rota Calendar") },
+    { n:toConfirm,       icon:"⏳", one:"week in the next 3 months isn't confirmed yet", many:"weeks in the next 3 months aren't confirmed yet", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
     { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
@@ -134,6 +145,17 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
       {/* ── Needs attention ── */}
       <DashSection title="Needs attention">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+          {nextOccasion && (
+            <button onClick={()=>setTab("Rota Calendar")} className="w-full px-4 py-3 flex items-center gap-3 text-left bg-violet-50 hover:bg-violet-100">
+              <span className="text-lg w-6 text-center flex-shrink-0">🪔</span>
+              <span className="flex-1 min-w-0 text-sm text-slate-700">
+                <b className="text-violet-800">{nextOccasion.days === 0 ? "Today" : nextOccasion.days === 1 ? "Tomorrow" : nextOccasion.days + " days"}</b>
+                {nextOccasion.days > 1 ? " to " : ": "}<b className="text-slate-900">{nextOccasion.names.join(" & ")}</b>
+                <span className="text-slate-500"> · {new Date(nextOccasion.day + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })}{nextOccasion.time ? " " + nextOccasion.time : ""}</span>
+              </span>
+              <span className="text-slate-300 text-lg flex-shrink-0">›</span>
+            </button>
+          )}
           {attention.length === 0 && (
             <div className="px-4 py-3.5 flex items-center gap-3 text-sm text-emerald-700 font-semibold"><span className="text-lg">✅</span>Nothing waiting — all clear</div>
           )}
