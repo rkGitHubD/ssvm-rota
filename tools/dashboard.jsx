@@ -68,6 +68,10 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const openSheets      = rotaSheets.filter(s => s.status !== "closed" && ymdOf(s.date) && ymdOf(s.date) < todayStr).length;
   const next8 = allSlots.filter(s => new Date(s.date) >= today).slice(0, 8);
   const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
+  // Rota days (one per date) in the next 3 months with no sponsor booked or service paid
+  const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
+  const upcomingDays = [...new Set(upcoming.map(s => ymdOf(s.date)))];
+  const unsponsored = upcomingDays.filter(day => !sponsoredDays.has(day) && servicePaidOn(rotaSheets, day).length === 0).length;
   const attention = [
     { n:pendingReq,      icon:"📥", one:"volunteer request",            many:"volunteer requests",            go:()=>setTab("Requests") },
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
@@ -75,6 +79,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
     { n:tbc.length,      icon:"⏳", one:"week still TBC in the next 3 months", many:"weeks still TBC in the next 3 months", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
+    { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
   ].filter(a => a.n > 0);
 
