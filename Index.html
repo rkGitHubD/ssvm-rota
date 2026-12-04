@@ -5000,7 +5000,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
           </div>
         ))}
       </div>
-      {section==="members"      && <MDMembers     members={members} upMembers={upMembers} showToast={showToast}/>}
+      {section==="members"      && <MDMembers     members={members} upMembers={upMembers} showToast={showToast} config={config}/>}
       {section==="assignments"  && <MDAssignments members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} showToast={showToast} specials={specials} upSpecials={upSpecials} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} upConfig={upConfig}/>}
       {section==="activities"   && <MDActivities  activities={activities} upActs={upActs} members={members} showToast={showToast}/>}
       {section==="registers"    && <MDRegisters   registers={registers} upRegs={upRegs} regEntries={regEntries} members={members} showToast={showToast}/>}
@@ -5633,7 +5633,7 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
 // Sentences the one-off member import put in notes; they aren't real notes
 const IMPORT_NOTE = /imported from|contact (info|information|details)/i;
 const cleanNotes = t => ((t || "").match(/[^.!?\n]+[.!?]*/g) || []).map(x => x.trim()).filter(x => x && !IMPORT_NOTE.test(x)).join(" ");
-function MDMembers({ members, upMembers, showToast }) {
+function MDMembers({ members, upMembers, showToast, config={} }) {
   // Clear the import's notes from the saved members, once
   useEffect(() => {
     if (members.some(m => m.notes && cleanNotes(m.notes) !== m.notes.trim()))
@@ -5649,7 +5649,7 @@ function MDMembers({ members, upMembers, showToast }) {
   const [formOpen, setFormOpen] = useState(false);
 
   const filtered = members
-    .filter(m => roleFilter==="all" || m.role===roleFilter)
+    .filter(m => roleFilter==="all" || (roleFilter==="admin" ? !!m.isAdmin : m.role===roleFilter))
     .filter(m => !search || (m.name+m.email+m.phone).toLowerCase().includes(search.toLowerCase()))
     .sort(function(a,b){ var pa = (a.approved===false||a.approved==="rejected") ? -1 : 1; var pb = (b.approved===false||b.approved==="rejected") ? -1 : 1; return pa - pb; });
 
@@ -5670,6 +5670,22 @@ function MDMembers({ members, upMembers, showToast }) {
   const remove = id => { upMembers(members.filter(m=>m.id!==id)); showToast("Member removed"); setConfirmDel(null); if(editId===id){setEditId(null);setForm(blank);} };
   const edit   = m  => { setFormOpen(true); setEditId(m.id); setForm({name:m.name,email:m.email||"",phone:m.phone||"",pin:"",role:m.role,isAdmin:!!m.isAdmin,notes:cleanNotes(m.notes)}); };
   const cancel = () => { setEditId(null); setForm(blank); };
+  const MEMBER_FILTERS = [["all","All"],["admin","⚙️ Admin"],["primary","🎯 Rota Lead"],["secondary","🟣 Secondary"],["volunteer","🙋 Volunteer"]];
+  const printMembers = () => {
+    const label = roleFilter==="all" ? "All members" : roleFilter==="admin" ? "Admins" : roleFilter==="secondary" ? "Secondary members" : roleLabel(roleFilter) + "s";
+    const list = filtered.slice().sort((a,b)=>a.name.localeCompare(b.name));
+    const status = m => m.approved===false ? "Pending" : m.approved==="rejected" ? "Declined" : "Active";
+    const ok = printTableReport({
+      title: "Members — " + label,
+      subtitle: search ? "Search: " + search : "",
+      fileTitle: "Members - " + label,
+      config,
+      head: [["#",5,"c"],["Name",24],["Role",12],["Admin",8,"c"],["Phone",17],["Email",25],["Status",9]],
+      rows: list.map((m,i)=>({ cells:[i+1, escHtml(m.name), escHtml(roleLabel(m.role)), m.isAdmin?"Yes":"", escHtml(m.phone||""), escHtml(m.email||""), status(m)] })),
+      stats: [["Members", list.length], ["Rota Leads", list.filter(m=>m.role==="primary").length], ["Secondary", list.filter(m=>m.role==="secondary").length], ["Volunteers", list.filter(m=>m.role==="volunteer").length], ["Admins", list.filter(m=>m.isAdmin).length]],
+    });
+    if (!ok) showToast("Allow pop-ups to print the list","error");
+  };
   const primary=members.filter(m=>m.role==="primary").length;
   const secondary=members.filter(m=>m.role==="secondary").length;
 
@@ -5729,8 +5745,8 @@ function MDMembers({ members, upMembers, showToast }) {
         <div className="flex gap-2 flex-wrap items-center">
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by name, email, phone…"
             className="basis-full md:basis-auto flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
-          <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
-            {[["all","All"],["primary","🎯 Rota Lead"],["secondary","🙋 Volunteer"]].map(([r,l])=>(
+          <div className="flex flex-wrap bg-slate-100 rounded-lg p-0.5 gap-0.5">
+            {MEMBER_FILTERS.map(([r,l])=>(
               <button key={r} onClick={()=>setRoleFilter(r)}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${roleFilter===r?"bg-white text-slate-700 shadow-sm":"text-slate-500 hover:text-slate-700"}`}>
                 {l}
@@ -5738,6 +5754,8 @@ function MDMembers({ members, upMembers, showToast }) {
             ))}
           </div>
           <span className="text-xs text-slate-400">{filtered.length}/{members.length}</span>
+          <button onClick={printMembers} disabled={filtered.length===0}
+            className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-bold hover:bg-indigo-700 disabled:opacity-40 whitespace-nowrap">📄 PDF</button>
         </div>
         {filtered.length===0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-14 text-center text-slate-400">
