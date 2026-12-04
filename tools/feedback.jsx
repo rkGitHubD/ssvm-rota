@@ -43,12 +43,15 @@ function Stars({ value = 0, onChange, size = "text-2xl" }) {
 const starsText = v => v ? v.toFixed(1) : "—";
 const fbDayLabel = (day, occ) => new Date(day + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + (occ ? " — " + occ : "");
 
-// Finished rota days (Sundays and special occasions) of the last 120 days, newest first, closed days left out
+// Feedback days, newest first: the last 4 finished rota Sundays, plus finished
+// special occasions of the last 4 months (closed days left out)
 function feedbackDays(specials, itineraries) {
   const today = localDay(new Date());
   const from = new Date(); from.setDate(from.getDate() - 120); const fromDay = localDay(from);
   const y = new Date().getFullYear();
-  return rotaDayRows(y - 1, y, specials).filter(r => r.day < today && r.day >= fromDay && !closedOn(itineraries, r.day)).reverse()
+  const rows = rotaDayRows(y - 1, y, specials).filter(r => r.day < today && r.day >= fromDay && !closedOn(itineraries, r.day)).reverse();
+  const sundays = rows.filter(r => new Date(r.day + "T12:00:00").getDay() === 0).slice(0, 4).map(r => r.day);
+  return rows.filter(r => sundays.includes(r.day) || r.occasions.length)
     .map(r => ({ day: r.day, occasion: r.occasions.join(" & "), label: fbDayLabel(r.day, r.occasions.join(" & ")) }));
 }
 
