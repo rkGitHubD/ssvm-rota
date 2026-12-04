@@ -83,6 +83,52 @@ const DEFAULT_SUPA_CFG = {
 const getSupaCfg   = () => { const c = LS.get(SUPA_CFG_KEY, null); return (c && c.url && c.key) ? c : DEFAULT_SUPA_CFG; };
 const isConfigured = () => { const c=getSupaCfg(); return !!(c.url && c.key); };
 
+// ─── Active users (admin header pill) ────────────────────────────────────────
+const ONLINE_SECS = 120;   // seen within 2 minutes = online now
+const agoText = sec => sec < ONLINE_SECS ? "now" : sec < 3600 ? Math.round(sec / 60) + " min ago" : "1 hr ago";
+function ActiveUsers({ users }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  if (!users) return null;
+  const now = users.filter(u => u.secondsAgo < ONLINE_SECS), earlier = users.filter(u => u.secondsAgo >= ONLINE_SECS);
+  const row = u => (
+    <div key={u.id} className="flex items-center gap-2 px-3 py-2">
+      <span className={"w-2 h-2 rounded-full flex-shrink-0 " + (u.secondsAgo < ONLINE_SECS ? "bg-emerald-500" : "bg-slate-300")}/>
+      <span className="flex-1 min-w-0 truncate text-sm text-slate-800 font-medium">{u.name}</span>
+      <span className="text-[11px] text-slate-500 whitespace-nowrap">{u.isAdmin ? "Admin · " : ""}{roleLabel(u.role)}</span>
+      <span className="text-[11px] text-slate-400 w-14 text-right whitespace-nowrap">{agoText(u.secondsAgo)}</span>
+    </div>
+  );
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen(!open)} title="Who is using the app"
+        className="flex items-center gap-1.5 text-xs font-semibold bg-indigo-800 bg-opacity-60 border border-indigo-500 rounded-full px-2.5 py-1 hover:bg-indigo-600 whitespace-nowrap">
+        <span className="relative flex w-2 h-2"><span className="absolute inline-flex w-full h-full rounded-full bg-emerald-400 opacity-60 animate-ping"/><span className="relative inline-flex w-2 h-2 rounded-full bg-emerald-400"/></span>
+        {now.length}<span className="hidden sm:inline"> online</span>
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50">
+          <div className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100">Online now · {now.length}</div>
+          <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+            {now.length ? now.map(row) : <div className="px-3 py-2 text-sm text-slate-400">No one else right now</div>}
+          </div>
+          {earlier.length > 0 && <>
+            <div className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider bg-slate-50 border-y border-slate-100">Earlier this hour · {earlier.length}</div>
+            <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">{earlier.map(row)}</div>
+          </>}
+          <div className="px-3 py-2 text-[11px] text-slate-400 border-t border-slate-100">Online = app open on screen in the last 2 minutes. Only admins see this.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Supabase DB helper ───────────────────────────────────────────────────────
 // Data lives in table app_data, which the browser cannot read or write directly.
 // All access goes through server functions (supabase/lockdown.sql): rota_public,
@@ -404,6 +450,25 @@ function App() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); window.removeEventListener("focus", onShow); };
   }, [userRole]);
 
+  // Presence: tell the server this app is on screen; admins get who else is
+  const [onlineUsers, setOnlineUsers] = useState(null);
+  useEffect(() => {
+    if (!userRole || !isConfigured()) return;
+    let stopped = false;
+    const ping = async () => {
+      if (stopped || document.visibilityState !== "visible" || !DB.token) return;
+      try {
+        const res = await DB.rpc("rota_presence", { p_token: DB.token });
+        if (!stopped && res && Array.isArray(res.users)) setOnlineUsers(userRole === "admin" ? res.users : null);
+      } catch (e) { /* SQL not installed yet, or offline: no pill */ }
+    };
+    ping();
+    const t = setInterval(ping, 30 * 1000);
+    const onShow = () => { if (document.visibilityState === "visible") ping(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { stopped = true; clearInterval(t); document.removeEventListener("visibilitychange", onShow); setOnlineUsers(null); };
+  }, [userRole]);
+
   // This year's weeks, plus next year's once a rota has been generated or assigned for it
   const nextYearWeeks = getWeeksForYear(config.year + 1);
   const weeks = [...getWeeksForYear(config.year), ...(nextYearWeeks.some(w => rotas[w.key]) ? nextYearWeeks : [])];
@@ -562,6 +627,7 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
+              {isAdmin && <ActiveUsers users={onlineUsers}/>}
               <div className="text-right">
                 <div className="text-xs md:text-sm font-bold text-white leading-tight">{roleBadge.icon} {currentUser?.name || "Admin"}</div>
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${roleBadge.cls}`}>{roleBadge.label}</span>
