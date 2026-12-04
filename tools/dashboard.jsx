@@ -104,10 +104,10 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
-    { n:toConfirm,       icon:"⏳", one:"week of Rota in the next 3 months isn't confirmed yet", many:"weeks of Rota in the next 3 months aren't confirmed yet", go:()=>setTab("Rota Calendar") },
+    { n:toConfirm,       icon:"⏳", one:"week of Rota isn't confirmed yet", many:"weeks of Rota aren't confirmed yet", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
-    { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
-    { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
+    { n:unsponsored,     icon:"🤝", one:"rota week without a sponsor", many:"rota weeks without a sponsor", go:()=>openMD("sponsorships") },
+    { n:noPrasadham,     icon:"🍛", one:"out of " + next8.length + " weeks without Prasadham confirmation", many:"out of " + next8.length + " weeks without Prasadham confirmation", go:()=>openMD("prasadham") },
   ].filter(a => a.n > 0);
 
   // ── Finance (closed Rota Sheets + hundi counts) ──
@@ -144,14 +144,16 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
 /*NEXT_ROTA*/
 
       {/* ── Needs attention ── */}
-      <DashSection title="Needs attention">
+      <DashSection title="Needs attention · next 3 months">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
           {nextOccasion && (
             <button onClick={()=>setTab("Rota Calendar")} className="w-full px-4 py-3 flex items-center gap-3 text-left bg-violet-50 hover:bg-violet-100">
               <span className="text-lg w-6 text-center flex-shrink-0">🪔</span>
               <span className="flex-1 min-w-0 text-sm text-slate-700">
-                <b className="text-violet-800">{nextOccasion.days === 0 ? "Today" : nextOccasion.days === 1 ? "Tomorrow" : nextOccasion.days + " days"}</b>
-                {nextOccasion.days > 1 ? " to " : ": "}<b className="text-slate-900">{nextOccasion.names.join(" & ")}</b>
+                {nextOccasion.days > 1
+                  ? <><b className="text-violet-800 tabular-nums">{nextOccasion.days} days</b> to our next special pooja </>
+                  : <>Our next special pooja is <b className="text-violet-800">{nextOccasion.days === 0 ? "today" : "tomorrow"}</b>: </>}
+                <b className="text-slate-900">“{nextOccasion.names.join(" & ")}”</b>
                 <span className="text-slate-500"> · {new Date(nextOccasion.day + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })}{nextOccasion.time ? " " + nextOccasion.time : ""}</span>
               </span>
               <span className="text-slate-300 text-lg flex-shrink-0">›</span>
