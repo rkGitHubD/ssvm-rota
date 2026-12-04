@@ -51,12 +51,26 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const isClosed = s => !!closedOn(itineraries, ymdOf(s.date));   // temple closed that day: not counted
   const upcoming = allSlots.filter(s => { const d = new Date(s.date); return d >= today && d <= horizon && !isClosed(s); });
   const covered  = r => !!(r && (r.lead || r.committee));
-  const unfilled = upcoming.filter(s => !covered(rotas[s.key]));
-  const tbc      = upcoming.filter(s => { const r = rotas[s.key] || {}; return (r.lead && r.leadConfirmed === false) || ((r.secondary||[]).length && r.secondaryConfirmed === false); });
+  // A slot is confirmed when Committee-led, or Lead and Secondary are both set and confirmed
+  const confirmed = r => !!(r && (r.committee || (r.lead && r.leadConfirmed !== false
+                       && (r.secondary||[]).length && r.secondaryConfirmed !== false)));
+  // One entry per date: a special on a Sunday is the same day as the Sunday
+  const byDay = slots => Object.values(slots.reduce((m, s) => { const d = ymdOf(s.date);
+    (m[d] = m[d] || { day:d, date:s.date, slots:[] }).slots.push(s); return m; }, {}))
+    .sort((a, b) => a.day < b.day ? -1 : 1);
+  const dayCovered   = g => g.slots.some(s => covered(rotas[s.key]));
+  const dayConfirmed = g => g.slots.some(s => confirmed(rotas[s.key]));
+  const upDays   = byDay(upcoming);
+  const unfilled = upDays.filter(g => !dayCovered(g));
+  const tbc      = upDays.filter(g => dayCovered(g) && !dayConfirmed(g));   // has a lead, not confirmed yet
+  const toConfirm = unfilled.length + tbc.length;
 
-  // ── Rota year coverage ──
-  const yearSlots   = allSlots.filter(s => new Date(s.date).getFullYear() === config.year);
-  const yearCovered = yearSlots.filter(s => covered(rotas[s.key])).length;
+  // ── Rota year coverage (days, closed days left out) ──
+  const yearDays    = byDay(allSlots.filter(s => new Date(s.date).getFullYear() === config.year && !isClosed(s)));
+  const yearSlots   = yearDays;
+  const yearCovered = yearDays.filter(dayCovered).length;
+  const yearMissing = yearDays.filter(g => !dayCovered(g));
+  const yearMissingAhead = yearMissing.filter(g => g.day >= todayStr).length;
 
   // ── Needs attention ──
   const pendingReq = Object.values(rotas).reduce((t,r) =>
@@ -71,14 +85,14 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
   // Rota days (one per date) in the next 3 months with no sponsor booked or service paid
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
-  const upcomingDays = [...new Set(upcoming.map(s => ymdOf(s.date)))];
+  const upcomingDays = upDays.map(g => g.day);
   const unsponsored = upcomingDays.filter(day => !sponsoredDays.has(day) && servicePaidOn(rotaSheets, day).length === 0).length;
   const attention = [
     { n:pendingReq,      icon:"📥", one:"volunteer request",            many:"volunteer requests",            go:()=>setTab("Requests") },
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
-    { n:tbc.length,      icon:"⏳", one:"week still TBC in the next 3 months", many:"weeks still TBC in the next 3 months", go:()=>setTab("Rota Calendar") },
+    { n:toConfirm,       icon:"⏳", one:"week still to be confirmed on the rota in the next 3 months", many:"weeks still to be confirmed on the rota in the next 3 months", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
     { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
@@ -154,12 +168,12 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
       {/* ── Rota & people ── */}
       <DashSection title={"Rota & people · " + config.year}>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
-          <Kpi label="Weeks covered" value={yearCovered + " / " + yearSlots.length} tone={yearCovered === yearSlots.length ? "green" : "indigo"}
+          <Kpi label={"Rota days covered · " + config.year} value={yearCovered + " / " + yearSlots.length} tone={yearCovered === yearSlots.length ? "green" : "indigo"}
             bar={yearSlots.length ? yearCovered / yearSlots.length : 0} onClick={()=>setTab("Rota Calendar")}
-            sub={yearSlots.length - yearCovered + " without a Rota Lead"}/>
-          <Kpi label="Confirmed (next 3 months)" value={(upcoming.length - unfilled.length - tbc.length) + " / " + upcoming.length}
-            tone={tbc.length ? "amber" : "green"} bar={upcoming.length ? (upcoming.length - unfilled.length - tbc.length) / upcoming.length : 0}
-            onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " TBC · " + unfilled.length + " unfilled"}/>
+            sub={yearMissing.length ? yearMissing.length + " without a Rota Lead · " + yearMissingAhead + " still to come" : "Every day has a Rota Lead"}/>
+          <Kpi label="Confirmed (next 3 months)" value={(upDays.length - toConfirm) + " / " + upDays.length}
+            tone={toConfirm ? "amber" : "green"} bar={upDays.length ? (upDays.length - toConfirm) / upDays.length : 0}
+            onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " awaiting confirmation · " + unfilled.length + " unfilled"}/>
           <Kpi label="Members" value={active.length} onClick={()=>openMD("members")}
             sub={nOf(nLead,"lead","leads") + " · " + nSec + " secondary · " + nOf(nVol,"volunteer","volunteers")}/>
           <Kpi label="Rota Sheets" value={sheetsYear.filter(s=>s.status==="closed").length} onClick={()=>setTab("Rota Sheet")}
@@ -189,15 +203,15 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
             <div className="flex items-start gap-3">
               <span className="text-2xl leading-none">⚠️</span>
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-red-700">{unfilled.length} slot{unfilled.length>1?"s":""} unfilled</div>
-                <div className="text-red-500 text-sm">{upcoming.length - unfilled.length} of {upcoming.length} have a Rota Lead</div>
+                <div className="font-semibold text-red-700">{unfilled.length} rota day{unfilled.length>1?"s":""} without a Rota Lead</div>
+                <div className="text-red-500 text-sm">{upDays.length - unfilled.length} of {upDays.length} have a Rota Lead</div>
               </div>
               <button onClick={()=>setTab("Rota Calendar")} className="text-xs bg-red-600 text-white px-3 py-2 rounded-lg font-semibold hover:bg-red-700 flex-shrink-0">Fill now →</button>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {unfilled.map(s => (
-                <span key={s.key} className="text-xs bg-white border border-red-200 text-red-700 rounded-lg px-2 py-1 font-medium">
-                  {new Date(s.date).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}{s.isSpecial ? " ⭐ " + s.label : ""}
+              {unfilled.map(g => (
+                <span key={g.day} className="text-xs bg-white border border-red-200 text-red-700 rounded-lg px-2 py-1 font-medium">
+                  {new Date(g.date).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}{g.slots.filter(s => s.isSpecial).map(s => " ⭐ " + s.label).join("")}
                 </span>
               ))}
             </div>
@@ -205,7 +219,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
         ) : (
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
             <span className="text-2xl">🎉</span>
-            <span className="font-semibold text-emerald-700 text-sm">All {upcoming.length} rota days in the next 3 months have a Rota Lead</span>
+            <span className="font-semibold text-emerald-700 text-sm">All {upDays.length} rota days in the next 3 months have a Rota Lead</span>
           </div>
         )}
       </DashSection>
