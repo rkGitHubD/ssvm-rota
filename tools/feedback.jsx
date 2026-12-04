@@ -1,6 +1,6 @@
 // ─── Feedback ────────────────────────────────────────────────────────────────
-// Forms: app data "rota-fbquestions" = { forms:[{ id, title, kind:"standard"|"special",
-//   days:["YYYY-MM-DD"] (special: the occasions it is for), questions:[{id,text}], published }] }.
+// Forms: app data "rota-fbquestions" = { forms:[{ id, title, questions:[{id,text}], published }] }.
+// Every published form is offered for every finished rota day.
 // The first version ({ questions, published }) reads as one standard form, id "standard".
 // Answers are kept on the server (supabase/feedback.sql + feedback-forms.sql):
 // rota_feedback_submit / rota_feedback_mine for members, rota_feedback_list /
@@ -9,10 +9,11 @@
 // give both the standard form and the occasion's special form.
 const FB_BLANK = { forms: [] };
 const fbForms = fb => !fb ? [] : Array.isArray(fb.forms) ? fb.forms
-  : (fb.questions || []).length || fb.published ? [{ id:"standard", title:"Standard feedback", kind:"standard", days:[], questions: fb.questions || [], published: !!fb.published }] : [];
+  : (fb.questions || []).length || fb.published ? [{ id:"standard", title:"Feedback", questions: fb.questions || [], published: !!fb.published }] : [];
+// Forms as saved now: no type or linked days (earlier versions had them)
+const fbClean = forms => forms.map(({ kind, days, ...f }) => f);
 // Published forms that apply to a day: every standard form, and special forms for that day
-const fbFormsFor = (forms, day) => forms.filter(f => f.published && (f.questions || []).length && (f.kind !== "special" || (f.days || []).includes(day)))
-  .sort((a, b) => (a.kind === "special" ? 0 : 1) - (b.kind === "special" ? 0 : 1));
+const fbFormsFor = (forms, day) => forms.filter(f => f.published && (f.questions || []).length);
 
 // Scores per question (by id, latest wording) and overall = mean of the question averages
 function feedbackStats(items, questions = []) {
@@ -25,9 +26,21 @@ function feedbackStats(items, questions = []) {
   const order = questions.map(q => q.id);
   const list = Object.values(per).map(q => ({ ...q, text: (questions.find(x => x.id === q.qid) || {}).text || q.text, avg: q.n ? q.sum / q.n : 0 }))
     .sort((a, b) => (order.indexOf(a.qid) + 1 || 999) - (order.indexOf(b.qid) + 1 || 999));
-  const overall = list.length ? list.reduce((t, q) => t + q.avg, 0) / list.length : 0;
-  return { list, overall, count: (items || []).length };
+  const resp = (items || []).map(it => { const sc = (it.answers || []).map(a => Number(a.score) || 0); return sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null; }).filter(v => v != null);
+  const overall = resp.length ? resp.reduce((a, b) => a + b, 0) / resp.length : 0;
+  const named = new Set((items || []).filter(it => !it.anonymous && it.name).map(it => it.name.trim().toLowerCase()));
+  const anon = (items || []).filter(it => it.anonymous || !it.name).length;
+  const days = new Set((items || []).map(it => it.day)).size;
+  return { list, overall, count: (items || []).length, people: named.size, anon, days };
 }
+// Period filter: answers for rota days in the last N months ("all" = everything)
+const FB_PERIODS = [["1", "1 month"], ["3", "3 months"], ["12", "12 months"], ["all", "All"]];
+const fbInPeriod = (items, period) => {
+  if (period === "all") return items || [];
+  const from = new Date(); from.setMonth(from.getMonth() - Number(period)); const f = localDay(from);
+  return (items || []).filter(it => it.day >= f);
+};
+const fbWho = st => nOf(st.people, "person", "people") + (st.anon ? " + " + st.anon + " anonymous" : "");
 
 function Stars({ value = 0, onChange, size = "text-2xl" }) {
   return (
@@ -122,12 +135,12 @@ function VolunteerFeedback({ fb = FB_BLANK, specials = [], itineraries = [], sho
               <div className="flex flex-wrap gap-1.5">
                 {avail.map(f => (
                   <button key={f.id} onClick={() => pickForm(f.id)}
-                    className={"px-3 py-1.5 rounded-lg text-xs font-semibold border " + (form && form.id === f.id ? (f.kind === "special" ? "bg-violet-600 text-white border-violet-600" : "bg-indigo-600 text-white border-indigo-600") : "bg-white text-slate-600 border-slate-200")}>
-                    {f.kind === "special" ? "⭐ " : ""}{f.title}</button>))}
+                    className={"px-3 py-1.5 rounded-lg text-xs font-semibold border " + (form && form.id === f.id ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200")}>
+                    {f.title}</button>))}
               </div>
             </div>)}
           {form && <>
-            {avail.length === 1 && form.kind === "special" && <div className="text-xs font-bold text-violet-700">⭐ {form.title}</div>}
+            {avail.length === 1 && forms.filter(f => f.published).length > 1 && <div className="text-xs font-bold text-indigo-700">{form.title}</div>}
             <div className="space-y-2">
               {qs.map((q, i) => (
                 <div key={q.id} className="border border-slate-200 rounded-xl p-3">
@@ -173,7 +186,8 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
   const [loadErr, setLoadErr] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [resForm, setResForm] = useState("all");
-  const saveForms = (next, msg) => { upFb({ forms: next }); if (msg) showToast(msg); };
+  const [period, setPeriod] = useState("3");
+  const saveForms = (next, msg) => { upFb({ forms: fbClean(next) }); if (msg) showToast(msg); };
   const saveForm = (id, patch, msg) => saveForms(forms.map(f => f.id === id ? { ...f, ...patch } : f), msg);
   const load = () => {
     if (!isConfigured() || !DB.token) return;
@@ -183,14 +197,15 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
   };
   useEffect(load, []);
   const formOf = it => it.form || "standard";
-  const newForm = kind => {
-    const f = { id: uid(), title: kind === "special" ? "Special occasion feedback" : "Standard feedback", kind, days: [], questions: [], published: false };
-    saveForms([...forms, f]); setEditId(f.id);
+  const newForm = () => {
+    const f = { id: uid(), title: "Feedback form " + (forms.length + 1), questions: [], published: false };
+    saveForms([...fbClean(forms), f]); setEditId(f.id);
   };
+  // Tidy forms saved by the earlier version (type / linked days) once
+  useEffect(() => { if (forms.some(f => "kind" in f || "days" in f) || (fb && !Array.isArray(fb.forms) && forms.length)) upFb({ forms: fbClean(forms) }); }, []);
   const delForm = f => { if (window.confirm("Delete the form \"" + f.title + "\"? Answers already given are kept.")) { saveForms(forms.filter(x => x.id !== f.id), "Form deleted"); if (editId === f.id) setEditId(null); } };
   const publish = (f, on) => {
     if (on && !(f.questions || []).length) { showToast("Add a question first", "error"); return; }
-    if (on && f.kind === "special" && !(f.days || []).length) { showToast("Choose the occasion this form is for", "error"); return; }
     saveForm(f.id, { published: on, publishedAt: on ? new Date().toISOString() : f.publishedAt }, on ? "\"" + f.title + "\" published" : "\"" + f.title + "\" unpublished");
   };
   const removeAnswer = async id => {
@@ -207,7 +222,7 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
     .map(sp => ({ day: localDay(sp.date), label: sp.label || sp.tag || "Special" })).sort((a, b) => a.day < b.day ? -1 : 1);
 
   const ed = forms.find(f => f.id === editId);
-  const resItems = (items || []).filter(it => resForm === "all" || formOf(it) === resForm);
+  const resItems = fbInPeriod(items, period).filter(it => resForm === "all" || formOf(it) === resForm);
   const st = feedbackStats(resItems, resForm === "all" ? allQs : ((forms.find(f => f.id === resForm) || {}).questions || []));
   const byDay = Object.values(resItems.reduce((m, it) => {
     const g = m[it.day] || (m[it.day] = { day: it.day, occasion: it.occasion, items: [] }); g.items.push(it); return m; }, {}))
@@ -221,23 +236,21 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="text-lg font-bold text-slate-800 flex-1">⭐ Feedback forms</h2>
-          <button onClick={() => newForm("standard")} className="text-xs bg-indigo-600 text-white px-3 py-2 rounded-lg font-bold">+ Standard form</button>
-          <button onClick={() => newForm("special")} className="text-xs bg-violet-600 text-white px-3 py-2 rounded-lg font-bold">+ Special occasion form</button>
+          <button onClick={newForm} className="text-xs bg-indigo-600 text-white px-3 py-2 rounded-lg font-bold">+ New form</button>
         </div>
-        <p className="text-xs text-slate-500">A <b>standard</b> form is offered for every finished rota day. A <b>special occasion</b> form is offered only for the occasions you link it to — members can give both on those days. Only published forms are shown to members.</p>
-        {forms.length === 0 && <p className="text-sm text-slate-400 italic">No forms yet — start with a standard form.</p>}
+        <p className="text-xs text-slate-500">Create as many forms as you like — e.g. one for a regular week and one for a special occasion. Every <b>published</b> form is offered to members for each finished rota day; they choose the form, rate each question 1–5 and can give more than one form for the same day.</p>
+        {forms.length === 0 && <p className="text-sm text-slate-400 italic">No forms yet — press "+ New form".</p>}
         <div className="space-y-2">
           {forms.map(f => {
             const fs = feedbackStats((items || []).filter(it => formOf(it) === f.id), f.questions);
             return (
               <div key={f.id} className={"border rounded-xl p-3 " + (editId === f.id ? "border-indigo-300 ring-1 ring-indigo-200" : "border-slate-200")}>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-lg">{f.kind === "special" ? "⭐" : "📋"}</span>
+                  <span className="text-lg">📋</span>
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-slate-800 text-sm">{f.title}</div>
-                    <div className="text-xs text-slate-500">{f.kind === "special" ? "Special occasion" : "Standard · every rota day"} · {nOf((f.questions || []).length, "question", "questions")}
+                    <div className="text-xs text-slate-500">{nOf((f.questions || []).length, "question", "questions")}
                       {fs.count ? " · " + nOf(fs.count, "response", "responses") + " · ★ " + starsText(fs.overall) : ""}</div>
-                    {f.kind === "special" && <div className="text-xs text-violet-700 mt-0.5">{(f.days || []).length ? (f.days || []).map(d => fbDayLabel(d, (occasions.find(o => o.day === d) || {}).label)).join(" · ") : "No occasion chosen yet"}</div>}
                   </div>
                   <span className={"text-[11px] font-bold px-2 py-0.5 rounded-full " + (f.published ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>{f.published ? "● Published" : "Draft"}</span>
                 </div>
@@ -259,28 +272,6 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
           <label className="block text-xs font-semibold text-slate-500">Title
             <input key={ed.id} defaultValue={ed.title} onBlur={e => { const t = e.target.value.trim(); if (t && t !== ed.title) saveForm(ed.id, { title: t }, "Title saved"); }}
               onKeyDown={e => { if (e.key === "Enter") e.target.blur(); }} className={ic + " w-full mt-1"}/></label>
-          <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
-            {[["standard", "📋 Standard — every rota day"], ["special", "⭐ Special occasion"]].map(([k, l]) => (
-              <button key={k} onClick={() => saveForm(ed.id, { kind: k })}
-                className={"flex-1 py-2 rounded-lg text-xs font-semibold " + (ed.kind === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{l}</button>))}
-          </div>
-          {ed.kind === "special" && (
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-slate-500">Which occasion(s) is this form for?</div>
-              <div className="flex flex-wrap gap-1.5">
-                {occasions.length === 0 && <span className="text-xs text-slate-400">No special occasions in Assignments around now — add a date below.</span>}
-                {[...occasions, ...(ed.days || []).filter(d => !occasions.some(o => o.day === d)).map(d => ({ day: d, label: "" }))].map(o => {
-                  const on = (ed.days || []).includes(o.day);
-                  return <button key={o.day} onClick={() => saveForm(ed.id, { days: on ? ed.days.filter(d => d !== o.day) : [...(ed.days || []), o.day].sort() })}
-                    className={"text-xs px-2.5 py-1.5 rounded-lg border font-semibold " + (on ? "bg-violet-600 text-white border-violet-600" : "bg-white text-slate-600 border-slate-200")}>{on ? "✓ " : ""}{fbDayLabel(o.day, o.label)}</button>;
-                })}
-              </div>
-              <div className="flex gap-2 items-center">
-                <input type="date" value={otherDay} onChange={e => setOtherDay(e.target.value)} className={ic}/>
-                <button disabled={!otherDay} onClick={() => { if (!(ed.days || []).includes(otherDay)) saveForm(ed.id, { days: [...(ed.days || []), otherDay].sort() }); setOtherDay(""); }}
-                  className="text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-lg font-semibold disabled:opacity-40">+ Add date</button>
-              </div>
-            </div>)}
           <div className="text-xs font-semibold text-slate-500 pt-1">Questions</div>
           {(ed.questions || []).length === 0 && <p className="text-sm text-slate-400 italic">No questions yet.</p>}
           <div className="space-y-2">
@@ -323,6 +314,9 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="text-lg font-bold text-slate-800 flex-1">📊 Results</h2>
+          <select value={period} onChange={e => setPeriod(e.target.value)} className={ic + " bg-white text-xs py-1.5"}>
+            {FB_PERIODS.map(([k, l]) => <option key={k} value={k}>{k === "all" ? "All time" : "Last " + l}</option>)}
+          </select>
           <select value={resForm} onChange={e => setResForm(e.target.value)} className={ic + " bg-white text-xs py-1.5"}>
             <option value="all">All forms</option>
             {Object.entries(formTitles).map(([id, t]) => <option key={id} value={id}>{t}</option>)}
@@ -335,7 +329,7 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
           <div className="flex items-center gap-4 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
             <div className="text-3xl font-extrabold text-amber-600 tabular-nums">{starsText(st.overall)}</div>
             <div className="flex-1 min-w-0"><Stars value={Math.round(st.overall)} size="text-xl"/>
-              <div className="text-xs text-slate-600">Overall score out of 5 · {nOf(st.count, "response", "responses")}</div></div>
+              <div className="text-xs text-slate-600">Overall score out of 5 · {nOf(st.count, "response", "responses")} · {nOf(st.days, "rota week", "rota weeks")} · {fbWho(st)}</div></div>
           </div>
           <div className="space-y-2">
             {st.list.map(q => (
