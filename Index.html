@@ -1463,6 +1463,14 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const sheetsYear = rotaSheets.filter(s => ymdOf(s.date).slice(0,4) === String(yr));
   // Every finished rota day of the rota year should have a closed Rota Sheet
   const doneDays = yearDays.filter(g => g.day < todayStr);
+  // How the year's total is made up: Sundays + other (special) days − closed days
+  const yearAll    = byDay(allSlots.filter(s => new Date(s.date).getFullYear() === config.year));
+  const isSundayG  = g => new Date(g.day + "T12:00:00").getDay() === 0;
+  const ySundays   = yearAll.filter(isSundayG).length;
+  const yOther     = yearAll.filter(g => !isSundayG(g));
+  const yClosed    = yearAll.filter(g => closedOn(itineraries, g.day)).length;
+  const dayName    = g => new Date(g.day + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })
+                        + " " + g.slots.map(s => s.label || s.tag || "Special").join(" & ");
   const closedSheetDays = new Set(rotaSheets.filter(s => s.status === "closed").map(s => ymdOf(s.date)));
   const sheetsDone = doneDays.filter(g => closedSheetDays.has(g.day)).length;
 
@@ -1638,15 +1646,19 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
           <Kpi label={"Rota days covered · " + config.year} value={doneDays.length + " / " + yearDays.length} tone="indigo"
             bar={yearDays.length ? doneDays.length / yearDays.length : 0} onClick={()=>setTab("Rota Calendar")}
-            sub={(yearDays.length - doneDays.length) + " still to come" + (yearMissingAhead ? " · " + yearMissingAhead + " without a Rota Lead" : "")}/>
-          <Kpi label="Confirmed (next 3 months)" value={(upDays.length - toConfirm) + " / " + upDays.length}
+            sub={<>
+              <span className="block">{ySundays} Sundays + {yOther.length} other day{yOther.length === 1 ? "" : "s"} − {yClosed} closed</span>
+              <span className="block">{(yearDays.length - doneDays.length) + " still to come" + (yearMissingAhead ? " · " + yearMissingAhead + " without a Rota Lead" : "")}</span>
+              {yOther.length > 0 && <span className="block mt-1 text-[10px] leading-snug text-slate-400">Other days: {yOther.map(dayName).join(" · ")}</span>}
+            </>}/>
+          <Kpi label={"Rota Sheets closed · " + config.year} value={sheetsDone + " / " + doneDays.length} onClick={()=>setTab("Rota Sheet")}
+            tone={sheetsDone === doneDays.length ? "green" : "amber"} bar={doneDays.length ? sheetsDone / doneDays.length : 0}
+            sub={sheetsDone + " out of " + doneDays.length + " finished rota days" + (openSheets ? " · " + openSheets + " still open" : "")}/>
+          <Kpi label="Rota confirmation · next 3 months" value={(upDays.length - toConfirm) + " / " + upDays.length}
             tone={toConfirm ? "amber" : "green"} bar={upDays.length ? (upDays.length - toConfirm) / upDays.length : 0}
             onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " awaiting confirmation · " + unfilled.length + " unfilled"}/>
           <Kpi label="Members" value={active.length} onClick={()=>openMD("members")}
             sub={nOf(nLead,"lead","leads") + " · " + nSec + " secondary · " + nOf(nVol,"volunteer","volunteers")}/>
-          <Kpi label={"Rota Sheets closed · " + config.year} value={sheetsDone + " / " + doneDays.length} onClick={()=>setTab("Rota Sheet")}
-            tone={sheetsDone === doneDays.length ? "green" : "amber"} bar={doneDays.length ? sheetsDone / doneDays.length : 0}
-            sub={sheetsDone + " out of " + doneDays.length + " finished rota days" + (openSheets ? " · " + openSheets + " still open" : "")}/>
         </div>
       </DashSection>
 
