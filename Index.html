@@ -2145,6 +2145,24 @@ function myUnagreedWeeks(rotas, allSlots, me) {
             (r.secondary||[]).includes(me) && r.secondaryConfirmed === false ? { slot:s, role:"secondary" } : null].filter(Boolean);
   });
 }
+// A card with a header that shows or hides its contents; starts closed.
+// alert = red badge (things needing action), total = grey count.
+function Fold({ icon, title, alert=0, total=0, children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <button onClick={()=>setOpen(!open)} className="w-full flex items-center gap-2 p-4 text-left">
+        <span className="text-xl">{icon}</span>
+        <span className="font-bold text-slate-800 text-sm flex-1">{title}</span>
+        {alert > 0 && <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">{alert}</span>}
+        {total > 0 && <span className="bg-slate-100 text-slate-600 text-xs font-semibold px-2 py-0.5 rounded-full">{total}</span>}
+        <span className={"text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap "+(open?"bg-slate-100 text-slate-600":"bg-indigo-600 text-white")}>{open ? "Hide ▲" : "Show ▼"}</span>
+      </button>
+      {open && <div className="px-4 pb-4 space-y-3">{children}</div>}
+    </div>
+  );
+}
+
 function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast }) {
   const weeks = myUnagreedWeeks(rotas, allSlots, currentUser.memberId);
   if (!weeks.length) return null;
@@ -2155,6 +2173,7 @@ function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast }) {
     showToast("Thank you — " + list.length + " week" + (list.length > 1 ? "s" : "") + " confirmed");
   };
   return (
+    <Fold icon="🗓" title="Please confirm your rota weeks" alert={weeks.length}>
     <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
       <div className="flex items-start gap-3">
         <span className="text-2xl">🗓</span>
@@ -2173,6 +2192,7 @@ function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast }) {
         ))}
       </div>
     </div>
+    </Fold>
   );
 }
 
@@ -2336,15 +2356,11 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
 
       {/* Open help-wanted from admin/rota-lead */}
       {openRequests.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">🙌 Help Wanted — respond below</h3>
-            <span className="bg-red-100 text-red-600 text-xs font-bold px-2 py-0.5 rounded-full">{openRequests.length}</span>
-          </div>
+        <Fold icon="🙌" title="Help Wanted — respond below" alert={openRequests.length}>
           {openRequests.map(item => (
             <VolOpenCard key={item.slotKey+item.actId} item={item} onRespond={respond}/>
           ))}
-        </div>
+        </Fold>
       )}
 
       {/* Swap one of my Rota Lead / Secondary weeks */}
@@ -2352,6 +2368,7 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
       <SwapRequestForm rotas={rotas} allSlots={allSlots} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>
 
       {/* General availability box */}
+      <Fold icon="🙋" title="Let the team know you are available">
       <div className="bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-200 rounded-2xl p-5">
         <div className="flex items-start gap-3 mb-3">
           <span className="text-2xl">🙋</span>
@@ -2368,12 +2385,13 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
           Send Availability Message
         </button>
       </div>
+      </Fold>
 
       {/* My submissions + offers — compact list with expand */}
       {allMyItems.length > 0 && (
+        <Fold icon="📋" title="My Submissions & Messages" alert={totalNeedsReply} total={allMyItems.length}>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📋 My Submissions & Messages</h3>
             <div className="flex gap-1.5 flex-wrap overflow-x-auto scrollbar-hide">
               {MY_FILTER_TABS.map(f => {
                 const cnt = f.key==="all" ? allMyItems.length : allMyItems.filter(r=>getMyStatus(r)===f.key).length;
@@ -2604,6 +2622,7 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
             })}
           </div>
         </div>
+        </Fold>
       )}
 
       {/* Empty state */}
@@ -6056,6 +6075,7 @@ function SwapRequestForm({ rotas, allSlots, members, generalOffers, upGeneralOff
   const STATUS = { pending:["⏳ Waiting for admin","bg-amber-100 text-amber-700"], done:["✅ Swapped","bg-emerald-100 text-emerald-700"],
                    declined:["❌ Not possible","bg-red-100 text-red-600"], cancelled:["Cancelled","bg-slate-100 text-slate-500"] };
   return (
+    <Fold icon="🔁" title="Ask to swap a week" total={mine.filter(o => o.status === "pending").length}>
     <div className="bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-200 rounded-2xl p-5 space-y-3">
       <div className="flex items-start gap-3">
         <span className="text-2xl">🔁</span>
@@ -6109,6 +6129,7 @@ function SwapRequestForm({ rotas, allSlots, members, generalOffers, upGeneralOff
         </div>
       )}
     </div>
+    </Fold>
   );
 }
 
