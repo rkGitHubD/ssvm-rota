@@ -451,7 +451,8 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
           <div className="flex items-center gap-2"><h3 className="font-bold text-slate-800 flex-1">✏️ Edit form</h3>
             <button onClick={() => setEditId(null)} className="text-sm text-slate-400">✕</button></div>
           <label className="block text-xs font-semibold text-slate-500">Title
-            <input value={ed.title} onChange={e => saveForm(ed.id, { title: e.target.value })} className={ic + " w-full mt-1"}/></label>
+            <input key={ed.id} defaultValue={ed.title} onBlur={e => { const t = e.target.value.trim(); if (t && t !== ed.title) saveForm(ed.id, { title: t }, "Title saved"); }}
+              onKeyDown={e => { if (e.key === "Enter") e.target.blur(); }} className={ic + " w-full mt-1"}/></label>
           <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
             {[["standard", "📋 Standard — every rota day"], ["special", "⭐ Special occasion"]].map(([k, l]) => (
               <button key={k} onClick={() => saveForm(ed.id, { kind: k })}
@@ -611,15 +612,22 @@ const DB = {
     } catch(e) { console.error("DB.loadAll failed:", e); return null; }
   },
   // Save a single key
-  set: async (key, value) => {
-    if (!isConfigured()) { LS.set(key, value); return; }
-    if (!DB.token) return;
+  // Saves of one key go out one after another, so the last change made is the one kept
+  queue: {},
+  set: (key, value) => {
+    if (!isConfigured()) { LS.set(key, value); return Promise.resolve(); }
+    if (!DB.token) return Promise.resolve();
     DB.pending++; DB.writes++;
-    try {
-      const res = await DB.rpc("rota_save", { p_token: DB.token, p_key: key, p_value: value });
-      if (res.error) { console.error("DB.set error:", key, res.error); if (DB.onError) DB.onError(res.error); }
-    } catch(e) { console.error("DB.set failed:", e); if (DB.onError) DB.onError(e.message); }
-    finally { DB.pending--; }
+    const run = async () => {
+      try {
+        const res = await DB.rpc("rota_save", { p_token: DB.token, p_key: key, p_value: value });
+        if (res.error) { console.error("DB.set error:", key, res.error); if (DB.onError) DB.onError(res.error); }
+      } catch(e) { console.error("DB.set failed:", e); if (DB.onError) DB.onError(e.message); }
+      finally { DB.pending--; }
+    };
+    const next = (DB.queue[key] || Promise.resolve()).then(run);
+    DB.queue[key] = next;
+    return next;
   },
   logout: async () => {
     if (isConfigured() && DB.token) { try { await DB.rpc("rota_logout", { p_token: DB.token }); } catch(e) {} }

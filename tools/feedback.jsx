@@ -257,7 +257,8 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
           <div className="flex items-center gap-2"><h3 className="font-bold text-slate-800 flex-1">✏️ Edit form</h3>
             <button onClick={() => setEditId(null)} className="text-sm text-slate-400">✕</button></div>
           <label className="block text-xs font-semibold text-slate-500">Title
-            <input value={ed.title} onChange={e => saveForm(ed.id, { title: e.target.value })} className={ic + " w-full mt-1"}/></label>
+            <input key={ed.id} defaultValue={ed.title} onBlur={e => { const t = e.target.value.trim(); if (t && t !== ed.title) saveForm(ed.id, { title: t }, "Title saved"); }}
+              onKeyDown={e => { if (e.key === "Enter") e.target.blur(); }} className={ic + " w-full mt-1"}/></label>
           <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
             {[["standard", "📋 Standard — every rota day"], ["special", "⭐ Special occasion"]].map(([k, l]) => (
               <button key={k} onClick={() => saveForm(ed.id, { kind: k })}
