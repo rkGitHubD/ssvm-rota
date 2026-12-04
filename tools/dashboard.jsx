@@ -81,8 +81,9 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const pendingBookings = generalOffers.filter(x => isBooking(x) && x.status==="pending").length;
   const pendingMembers  = members.filter(m => m.approved===false).length;
   const openSheets      = rotaSheets.filter(s => s.status !== "closed" && ymdOf(s.date) && ymdOf(s.date) < todayStr).length;
-  const next8 = allSlots.filter(s => new Date(s.date) >= today && !isClosed(s)).slice(0, 8);
-  const noPrasadham = prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : 0;
+  const next8 = byDay(allSlots.filter(s => new Date(s.date) >= today && !isClosed(s))).slice(0, 8);   // rota days
+  const hasPrasadham = g => g.slots.some(s => (rotas[s.key]||{}).prasadhamId);
+  const noPrasadham = prasadham.length ? next8.filter(g => !hasPrasadham(g)).length : 0;
   // Rota days (one per date) in the next 3 months with no sponsor booked or service paid
   const sponsoredDays = new Set(sponsorships.flatMap(a => (a.donations||[]).flatMap(d => [...(d.rotaDates||[]), ...sponsorDates(d)])));
   const upcomingDays = upDays.map(g => g.day);
@@ -131,7 +132,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const budgetCostT = yrBudgets.reduce((t,b) => t + budgetCost(b), 0);
   const budgetGot   = yrBudgets.reduce((t,b) => t + ((funding[b.id]||{}).total || 0), 0);
   const bookingsMonth = generalOffers.filter(o => isBooking(o) && o.status === "accepted" && String(o.date||"").slice(0,7) === todayStr.slice(0,7));
-  const nextPrasadham = next8.length - (prasadham.length ? next8.filter(s => !(rotas[s.key]||{}).prasadhamId).length : next8.length);
+  const nextPrasadham = prasadham.length ? next8.filter(hasPrasadham).length : 0;
 
   // ── People ──
   const active = members.filter(m => m.approved !== false && m.approved !== "rejected");
