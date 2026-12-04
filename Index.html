@@ -1388,11 +1388,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
         // Convert next.date (Date object) to YYYY-MM-DD string for comparison
         const nd = next.date instanceof Date ? next.date : new Date(next.date);
         const nextDateStr = nd.getFullYear() + "-" + String(nd.getMonth()+1).padStart(2,"0") + "-" + String(nd.getDate()).padStart(2,"0");
-        const bookedSponsors = (sponsorships||[]).flatMap(area =>
-          (area.donations||[])
-            .filter(don => (don.rotaDates||[]).includes(nextDateStr))
-            .map(don => ({ area: area.name, donor: don.donor, amount: don.amount }))
-        ).concat(servicePaidOn(rotaSheets, nextDateStr));
+        const bookedSponsors = sponsorsOn(nextDateStr, sponsorships, rotaSheets);
         const prasadhamProvider = (function(){
           var pid = r.prasadhamId;
           var pv = pid ? prasadham.find(function(p){return p.id===pid;}) : null;
@@ -1421,7 +1417,14 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
                   if (secondaryNames.length>0) lines.push("🟣 *Secondary:* "+secondaryNames.join(", "));
                   if (priestName)        lines.push("🔔 *Priest:* "+priestName);
                   if (prasadhamProvider) lines.push("🍛 *Prasadham:* "+prasadhamProvider);
-                  if (bookedSponsors.length>0) lines.push("🤝 *Sponsors:* "+bookedSponsors.map(function(sp){return sp.donor+" ("+sp.area+")";}).join(", "));
+                  if (bookedSponsors.length>0) {
+                    // Sankalpam: names with gothram and nakshatram (never phone or email)
+                    lines.push("");
+                    lines.push("🤝 *Sponsors — for the Sankalpam*");
+                    bookedSponsors.forEach(function(sp){ var g = sankalpamText(sp); lines.push("• "+(sp.donor||"—")+" — "+sp.area.replace(/ · service paid$/,"")+(g ? "\n   "+g : "")); });
+                    lines.push("");
+                    lines.push("🙏 "+(lead ? "*"+lead+"*, please" : "Rota Lead, please")+" include these names"+(bookedSponsors.some(function(sp){return sankalpamText(sp);}) ? ", their gothram and nakshatram" : "")+" in the Sankalpam.");
+                  }
                   lines.push("");
                   lines.push("🙏 *"+config.orgName+"*");
                   var msg = encodeURIComponent(lines.join("\n"));
@@ -4718,7 +4721,10 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], onSave, onCancel
   return (
     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 grid sm:grid-cols-2 gap-3">
       <label className={lbl}>Donor name *<input value={f.donor} onChange={e=>setF({...f,donor:e.target.value})} placeholder="e.g. Ravi family" className={ic}/></label>
-      <label className={lbl}>Phone or email<input value={f.contact||""} onChange={e=>setF({...f,contact:e.target.value})} placeholder="Optional" className={ic}/></label>
+      <label className={lbl}>Phone<input value={f.contact||""} onChange={e=>setF({...f,contact:e.target.value})} inputMode="tel" placeholder="Optional" className={ic}/></label>
+      <label className={lbl}>Email<input value={f.email||""} onChange={e=>setF({...f,email:e.target.value})} inputMode="email" placeholder="Optional" className={ic}/></label>
+      <label className={lbl}>Gothram<input value={f.gothram||""} onChange={e=>setF({...f,gothram:e.target.value})} placeholder="For the Sankalpam (optional)" className={ic}/></label>
+      <label className={lbl}>Nakshatram<input value={f.nakshatram||""} onChange={e=>setF({...f,nakshatram:e.target.value})} placeholder="For the Sankalpam (optional)" className={ic}/></label>
       <label className={lbl}>Sponsoring *
         <select value={f.itemKey} onChange={e=>setF({...f,itemKey:e.target.value})} className={ic}>
           <option value="">Choose…</option>
@@ -4778,7 +4784,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], onSave, onCancel
 }
 
 function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], budgets=[], config={} }) {
-  const blank = { donor:"", contact:"", itemKey:"", newItem:"", amount:"", frequency:"one-off", rotaDates:[], startDate:"", endDate:"", customWeeks:"", notes:"", budgetLinks:[] };
+  const blank = { donor:"", contact:"", email:"", gothram:"", nakshatram:"", itemKey:"", newItem:"", amount:"", frequency:"one-off", rotaDates:[], startDate:"", endDate:"", customWeeks:"", notes:"", budgetLinks:[] };
   const [budgetFilter, setBudgetFilter] = useState("");
   const [form, setForm]       = useState(null);    // null | { ...record, itemKey, areaId?(when editing) }
   const [search, setSearch]   = useState("");
@@ -5153,7 +5159,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas}/>}
       {section==="prasadham"   && <MDPrasadham    prasadham={prasadham} upPrasadham={upPrasadham} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
       {section==="priests"     && <MDPriests      priests={priests} upPriests={upPriests} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
-      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast}/>}
+      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas}/>}
     </div>
   );
 }
@@ -7343,10 +7349,10 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     const first = fmtRegNum(m[1], parseInt(m[2], 10) - n + 1);
     return n === 1 ? esc(r.end) : esc(first) + " – " + esc(r.end);
   };
-  const sponsors = [].concat(
-    (sponsorships || []).flatMap(a => (a.donations || []).filter(d => (d.rotaDates || []).includes(s.date)).map(d => esc(d.donor) + " <i>(" + esc(a.name) + ")</i>")),
-    servicePaidOn(rotaSheets, s.date).map(d => esc(d.donor) + " <i>(" + esc(d.area) + ")</i>"),
-    s.sponsors ? [esc(s.sponsors)] : []);
+  const linked = sponsorsOn(s.date, sponsorships, rotaSheets);
+  const sponsors = linked.length
+    ? linked.map(d => esc(d.donor) + " <i>(" + esc(d.area) + ")</i>" + (sankalpamText(d) ? " — " + esc(sankalpamText(d)) : ""))
+    : (s.sponsors ? [esc(s.sponsors)] : []);
   const regRow = (name, r, n) => "<tr><td><b>" + name + "</b></td><td>" + range(r, n) + "</td><td class='n'>" + (parseInt(n) || 0) + "</td><td class='n'>" + gbp(r.cashAmount) + "</td><td class='n'>" + gbp(r.sumupAmount) + "</td><td class='n'>" + gbp(r.onlineAmount) + "</td><td class='n'><b>" + gbp(r.amount) + "</b></td></tr>";
   const donors = db.donors || [], payees = ev.payees || [];
   const inBy = { sumup: parseFloat(at.sumupAmount || 0) + parseFloat(db.sumupAmount || 0), online: parseFloat(at.onlineAmount || 0) + parseFloat(db.onlineAmount || 0) };
@@ -7492,15 +7498,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
     const supportName = suppMember ? suppMember.name : "";
 
     // ── Sponsors for this slot date ───────────────────────────────────────────
-    var sponsorParts = [];
-    (sponsorships||[]).forEach(function(area) {
-      (area.donations||[]).forEach(function(don) {
-        if ((don.rotaDates||[]).indexOf(slotDate) !== -1) {
-          sponsorParts.push(don.donor ? don.donor + " (" + area.name + ")" : area.name);
-        }
-      });
-    });
-    const sponsorsText = sponsorParts.join(", ");
+    const sponsorsText = sponsorsOn(slotDate, sponsorships, rotaSheets).map(sponsorLabel).join(", ");
 
     // ── Opening Balance ───────────────────────────────────────────────────────
     const cashInHandTotal = DENOMS.reduce(function(d2, d) {
@@ -7633,8 +7631,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
   const plannedPrasadham = sh => { const id = allSlots.filter(sl => localDay(sl.date) === sh.date).map(sl => (rotas[sl.key]||{}).prasadhamId).find(Boolean);
     return ((prasadham||[]).find(p => p.id === id) || {}).name || ""; };
   // Sponsorships for the sheet's day, as they are now
-  const liveSponsors = sh => (sponsorships||[]).flatMap(a => (a.donations||[]).filter(d => (d.rotaDates||[]).includes(sh.date)).map(d => d.donor ? d.donor + " (" + a.name + ")" : a.name))
-    .concat(servicePaidOn(rotaSheets, sh.date).map(d => d.donor + " (" + d.area + ")")).join(", ");
+  const liveSponsors = sh => sponsorsOn(sh.date, sponsorships, rotaSheets).map(sponsorLabel).join(", ");
   // An open sheet follows the plan: prasadham and sponsorships added after it was opened still show
   const currentSheet = sheetFound && sheetFound.status !== "closed"
     ? { ...sheetFound, prasadhamProvider: sheetFound.prasadhamProvider || plannedPrasadham(sheetFound), sponsors: liveSponsors(sheetFound) || sheetFound.sponsors || "" } : sheetFound;
@@ -7750,7 +7747,7 @@ function orderMoney(r, price, dir) {
 }
 const NO_ORDER = { orderPay:"", orderCount:0 };
 // Donations also clear the amount and donor once paid, ready for the next donor
-const NO_DONATION = { ...NO_ORDER, perAmount:"", orderName:"", orderContact:"", orderServiceId:"", orderServiceName:"", orderServiceCharge:"", orderDate:"",
+const NO_DONATION = { ...NO_ORDER, perAmount:"", orderName:"", orderContact:"", orderGothram:"", orderNakshatram:"", orderServiceId:"", orderServiceName:"", orderServiceCharge:"", orderDate:"",
   orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"" };
 // Admin correction: empty a register on an open sheet and start its numbering again
 const resetRegister = (r, clear) => ({ ...r, count:0, ticketCount:0, end:r.start, amount:"0.00",
@@ -7764,7 +7761,22 @@ const addDonation = (db, no, sheetDate) => addDonor(db, no)
 // Donors who paid for a service to be done on `date`, from every Rota Sheet's donation book
 const servicePaidOn = (sheets, date) => (sheets||[]).flatMap(sh => (sh.donationBook||{}).donors||[])
   .filter(d => d.serviceId && d.date === date)
-  .map(d => ({ id: d.no+d.at, donor: d.name, area: d.purpose+" · service paid" }));
+  .map(d => ({ id: d.no+d.at, donor: d.name, area: d.purpose+" · service paid", gothram: d.gothram||"", nakshatram: d.nakshatram||"" }));
+// Everyone sponsoring `date` ("YYYY-MM-DD"): sponsorships (Pooja bookings included) and services
+// paid on Rota Sheets. One row per person and item; gothram/nakshatram from whichever has them.
+const sponsorsOn = (date, sponsorships, sheets) => {
+  const out = [], byKey = {};
+  const keyOf = x => (x.donor||"").trim().toLowerCase() + "|" + (x.area||"").replace(/ · service paid$/, "").trim().toLowerCase();
+  const add = x => { const k = keyOf(x), had = byKey[k];
+    if (had) { had.gothram = had.gothram || x.gothram || ""; had.nakshatram = had.nakshatram || x.nakshatram || ""; return; }
+    byKey[k] = { ...x }; out.push(byKey[k]); };
+  (sponsorships||[]).forEach(a => (a.donations||[]).forEach(d => { if ((d.rotaDates||[]).includes(date))
+    add({ id: d.id, donor: d.donor || "", area: a.name, gothram: d.gothram || "", nakshatram: d.nakshatram || "" }); }));
+  servicePaidOn(sheets, date).forEach(add);
+  return out;
+};
+const sankalpamText = sp => [sp.gothram && "Gothram " + sp.gothram, sp.nakshatram && "Nakshatram " + sp.nakshatram].filter(Boolean).join(" · ");
+const sponsorLabel = sp => (sp.donor ? sp.donor + " (" + sp.area + ")" : sp.area);
 // An email address, or a phone number with at least 7 digits
 const validContact = c => /^\S+@\S+\.\S+$/.test((c||"").trim()) || (c||"").replace(/\D/g,"").length >= 7;
 // Donations and expenses can only be taken once they have an amount above £0, a name and a contact
@@ -7813,6 +7825,7 @@ function SignaturePad({ value, onChange, disabled }) {
 }
 // One receipt per + : who gave, how much and how
 const addDonor = (db, no) => [...(db.donors||[]), { no, name:(db.orderName||"").trim(), contact:(db.orderContact||"").trim(),
+  ...((db.orderGothram||"").trim() ? { gothram:db.orderGothram.trim() } : {}), ...((db.orderNakshatram||"").trim() ? { nakshatram:db.orderNakshatram.trim() } : {}),
   amount:parseFloat(db.perAmount||0).toFixed(2), pay:db.orderPay, at:new Date().toISOString() }];
 const dropDonor = (db, no) => (db.donors||[]).filter(d => d.no !== no);
 
@@ -7884,6 +7897,14 @@ function SheetRegCard(props) {
             placeholder={nameLabel} className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-slate-100"/>
           <input value={donor.contact||""} onChange={function(e){onDonor("orderContact",e.target.value);}} disabled={isClosed||open}
             placeholder="Email or phone *" inputMode="email" className={"w-full border rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-slate-100 "+(donor.contact&&!validContact(donor.contact)?"border-red-300":"border-slate-200")}/>
+          {props.sankalpam && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <input value={donor.gothram||""} onChange={function(e){onDonor("orderGothram",e.target.value);}} disabled={isClosed||open}
+                placeholder="Gothram (optional)" className="w-full min-w-0 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-slate-100"/>
+              <input value={donor.nakshatram||""} onChange={function(e){onDonor("orderNakshatram",e.target.value);}} disabled={isClosed||open}
+                placeholder="Nakshatram (optional)" className="w-full min-w-0 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:bg-slate-100"/>
+            </div>
+          )}
           {props.giftAid && !props.serviceId && (
             <GiftAidFields on={props.giftAid.on} house={props.giftAid.house} postcode={props.giftAid.postcode} amount={perAmt}
               org={props.orgName} disabled={isClosed||open} onChange={onDonor}/>
@@ -8179,7 +8200,7 @@ function RotaSheetMobile({ sheet, upSheet, onBack, archanaiReg, donationReg, exp
         onTaken={function(){up({donationBook:{...db,...NO_DONATION}});}}
         onReset={isAdmin ? function(){up({donationBook:resetRegister(db,NO_DONATION)});} : null}
         amtLabel="Amount £" donors={db.donors}
-        donor={{name:db.orderName, contact:db.orderContact}}
+        donor={{name:db.orderName, contact:db.orderContact, gothram:db.orderGothram, nakshatram:db.orderNakshatram}} sankalpam
         onDonor={function(f,v){up({donationBook:{...db,[f]:v}});}}
         onPerAmt={function(v){up({donationBook:{...db,perAmount:v}});}}
       />
@@ -8672,11 +8693,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
               {/* ── Live Sponsorships for this date ── */}
               {(() => {
                 const sheetDate = s.date;
-                const activeSpons = (sponsorships||[]).flatMap(area =>
-                  (area.donations||[])
-                    .filter(don => (don.rotaDates||[]).includes(sheetDate))
-                    .map(don => ({ id: don.id, donor: don.donor, area: area.name }))
-                ).concat(servicePaidOn(rotaSheets, sheetDate));
+                const activeSpons = sponsorsOn(sheetDate, sponsorships, rotaSheets);
                 const activeServices = (sevas||[]).filter(sv => {
                   // Services booked against this sheet date
                   return (s.sevaBookings||[]).some(b => b.sevaId === sv.id);
@@ -8692,6 +8709,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
                             {activeSpons.map(sp => (
                               <span key={sp.id} className="bg-amber-50 border border-amber-200 text-amber-800 text-xs px-2 py-1 rounded-lg font-medium">
                                 {sp.donor} <span className="text-amber-500">· {sp.area}</span>
+                                {sankalpamText(sp) && <span className="block text-[11px] text-amber-700 font-normal">🙏 {sankalpamText(sp)}</span>}
                               </span>
                             ))}
                           </div>
@@ -9021,7 +9039,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
                   onTaken={()=>up({donationBook:{...db,...NO_DONATION}})}
                   onReset={()=>up({donationBook:resetRegister(db,NO_DONATION)})}
                   amtLabel="Amount £" donors={db.donors}
-                  donor={{name:db.orderName, contact:db.orderContact}}
+                  donor={{name:db.orderName, contact:db.orderContact, gothram:db.orderGothram, nakshatram:db.orderNakshatram}} sankalpam
                   onDonor={(f,v)=>up({donationBook:{...db,[f]:v}})}/>
                 <SheetRegCard isClosed={isClosed}
                   label="Expenses" icon="🧾" color="amber"
@@ -10374,7 +10392,42 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
 }
 
 // ── Admin: booking requests ───────────────────────────────────────────────────
-function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast }) {
+// Accepted bookings are sponsors: one one-off sponsorship each, under the service booked.
+// Returns { sponsorships, offers } with what changed, or null when nothing did.
+function syncBookingSponsors(sponsorships, offers, sevas) {
+  let list = sponsorships, offs = offers, changed = false;
+  const has = id => list.some(a => (a.donations||[]).some(d => d.bookingId === id));
+  offers.filter(isBooking).forEach(o => {
+    if (o.status === "accepted" && !o.sponsorLinked) {
+      if (!has(o.id)) {
+        const sv = sevas.find(x => x.id === (o.item||{}).id);
+        const name = (o.item||{}).name || "Pooja";
+        let area = list.find(a => (sv && a.serviceId === sv.id) || a.name.toLowerCase() === name.toLowerCase());
+        if (!area) { area = { id: uid(), name, notes: "", donations: [], ...(sv ? { serviceId: sv.id } : {}) }; list = [...list, area]; }
+        const entry = { id: "bk-" + o.id, bookingId: o.id, donor: o.name || "", contact: o.phone || "", email: o.email || "",
+          gothram: o.gothram || "", nakshatram: o.nakshatram || "", amount: "0.00", frequency: "one-off", rotaDates: [o.date],
+          notes: "Pooja booking · " + (o.occasion || "") + ((o.item||{}).charge ? " · suggested £" + o.item.charge + ", paid on the day" : ""), budgetLinks: [] };
+        list = list.map(a => a.id === area.id ? { ...a, donations: [...(a.donations||[]), entry] } : a);
+      }
+      offs = offs.map(x => x.id === o.id ? { ...x, sponsorLinked: true } : x);
+      changed = true;
+    } else if (o.status !== "accepted" && o.status !== "pending" && has(o.id)) {
+      list = list.map(a => ({ ...a, donations: (a.donations||[]).filter(d => d.bookingId !== o.id) }));
+      changed = true;
+    }
+  });
+  return changed ? { sponsorships: list, offers: offs } : null;
+}
+
+function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, sponsorships=[], upSponsorships, sevas=[] }) {
+  // Keep the sponsorships in step with the bookings while this screen is open
+  useEffect(() => {
+    if (!upSponsorships) return;
+    const r = syncBookingSponsors(sponsorships, generalOffers || [], sevas);
+    if (!r) return;
+    if (r.sponsorships !== sponsorships) upSponsorships(r.sponsorships);
+    if (r.offers !== generalOffers) upGeneralOffers(r.offers);
+  }, [generalOffers, sponsorships]);
   const [filter, setFilter] = useState("pending");
   const [noteFor, setNoteFor] = useState(null);   // { id, action }
   const [note, setNote] = useState("");
@@ -10384,7 +10437,7 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast })
   const setStatus = (o, status) => {
     upGeneralOffers((generalOffers||[]).map(x => x.id === o.id ? { ...x, status, adminNote: note.trim(), resolvedAt: new Date().toISOString() } : x));
     setNoteFor(null); setNote("");
-    showToast(status === "accepted" ? "Booking accepted — confirm with them on WhatsApp" : "Booking declined");
+    showToast(status === "accepted" ? "Booking accepted and added to Sponsorships — confirm with them on WhatsApp" : "Booking declined");
   };
   const waText = o => o.status === "declined"
     ? "🙏 Namaste " + o.name + ", thank you for your booking request at " + org + " for " + o.item.name + " on " + bookingDate(o.date) + ". Unfortunately we can't accommodate it" + (o.adminNote ? ": " + o.adminNote : ".") + " Please contact us to arrange another date."
