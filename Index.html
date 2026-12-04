@@ -1426,7 +1426,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
     { n:pendingMembers,  icon:"👤", one:"new member awaiting approval", many:"new members awaiting approval", go:()=>openMD("members") },
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
-    { n:toConfirm,       icon:"⏳", one:"week in the next 3 months isn't confirmed yet", many:"weeks in the next 3 months aren't confirmed yet", go:()=>setTab("Rota Calendar") },
+    { n:toConfirm,       icon:"⏳", one:"week of Rota in the next 3 months isn't confirmed yet", many:"weeks of Rota in the next 3 months aren't confirmed yet", go:()=>setTab("Rota Calendar") },
     { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
     { n:unsponsored,     icon:"🤝", one:"rota day without a sponsor in the next 3 months", many:"rota days without a sponsor in the next 3 months", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"of the next 8 rota days has no prasadham", many:"of the next 8 rota days have no prasadham", go:()=>openMD("prasadham") },
