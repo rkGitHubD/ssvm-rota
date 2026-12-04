@@ -1461,6 +1461,10 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const active = members.filter(m => m.approved !== false && m.approved !== "rejected");
   const nLead = active.filter(m=>m.role==="primary").length, nSec = active.filter(m=>m.role==="secondary").length, nVol = active.filter(m=>m.role==="volunteer").length;
   const sheetsYear = rotaSheets.filter(s => ymdOf(s.date).slice(0,4) === String(yr));
+  // Every finished rota day of the rota year should have a closed Rota Sheet
+  const doneDays = yearDays.filter(g => g.day < todayStr);
+  const closedSheetDays = new Set(rotaSheets.filter(s => s.status === "closed").map(s => ymdOf(s.date)));
+  const sheetsDone = doneDays.filter(g => closedSheetDays.has(g.day)).length;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -1640,8 +1644,9 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
             onClick={()=>setTab("Rota Calendar")} sub={tbc.length + " awaiting confirmation · " + unfilled.length + " unfilled"}/>
           <Kpi label="Members" value={active.length} onClick={()=>openMD("members")}
             sub={nOf(nLead,"lead","leads") + " · " + nSec + " secondary · " + nOf(nVol,"volunteer","volunteers")}/>
-          <Kpi label="Rota Sheets" value={sheetsYear.filter(s=>s.status==="closed").length} onClick={()=>setTab("Rota Sheet")}
-            sub={"closed in " + yr + (openSheets ? " · " + openSheets + " past one" + (openSheets===1?"":"s") + " still open" : "")}/>
+          <Kpi label={"Rota Sheets closed · " + config.year} value={sheetsDone + " / " + doneDays.length} onClick={()=>setTab("Rota Sheet")}
+            tone={sheetsDone === doneDays.length ? "green" : "amber"} bar={doneDays.length ? sheetsDone / doneDays.length : 0}
+            sub={sheetsDone + " out of " + doneDays.length + " finished rota days" + (openSheets ? " · " + openSheets + " still open" : "")}/>
         </div>
       </DashSection>
 
