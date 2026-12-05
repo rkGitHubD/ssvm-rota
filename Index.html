@@ -5842,10 +5842,17 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
     });
     upSponsorships(list); setForm(null);
     // a new donor joins the donor list; known donors get any details that were missing
-    const dk = donorKey(rec.donor), have = donors.find(d => donorKey(d.name) === dk);
+    const dk = donorKey(rec.donor);
+    const was = rec.id ? items.flatMap(a => a.donations || []).find(d => d.id === rec.id) : null;
+    let nd = donors;
+    if (was && donorKey(was.donor) && donorKey(was.donor) !== dk
+        && !list.some(a => (a.donations || []).some(d => donorKey(d.donor) === donorKey(was.donor))))
+      nd = nd.filter(d => donorKey(d.name) !== donorKey(was.donor));          // old spelling no longer used
+    const have = nd.find(d => donorKey(d.name) === dk);
     const det = { contact: rec.contact, email: rec.email, gothram: rec.gothram, nakshatram: rec.nakshatram };
-    if (!have) upDonors([...donors, { id: uid(), name: rec.donor.trim(), ...Object.fromEntries(Object.entries(det).filter(([, v]) => v)) }].sort((x, y) => x.name.localeCompare(y.name)));
-    else if (Object.entries(det).some(([k, v]) => v && !have[k])) upDonors(donors.map(d => d === have ? { ...d, ...Object.fromEntries(Object.entries(det).filter(([k, v]) => v && !d[k])) } : d));
+    if (!have) nd = [...nd, { id: uid(), name: rec.donor.trim(), ...Object.fromEntries(Object.entries(det).filter(([, v]) => v)) }].sort((x, y) => x.name.localeCompare(y.name));
+    else if (Object.entries(det).some(([k, v]) => v && !have[k])) nd = nd.map(d => d === have ? { ...d, ...Object.fromEntries(Object.entries(det).filter(([k, v]) => v && !d[k])) } : d);
+    if (nd !== donors) upDonors(nd);
     showToast(rec.id ? "Sponsorship updated" : "Sponsorship added");
   };
   const remove = r => { upSponsorships(items.map(a => a.id === r.areaId ? { ...a, donations:(a.donations||[]).filter(d => d.id !== r.id) } : a)); setDelKey(null); showToast("Sponsorship removed"); };
