@@ -763,6 +763,7 @@ function App() {
   const [inventory,     setInventory]     = useState([]);
   const [itineraries,   setItineraries]   = useState([]);
   const [fbQuestions,   setFbQuestions]   = useState(FB_BLANK);
+  const [donors,        setDonors]        = useState([]);
   const [prasadham,     setPrasadham]     = useState([]);
   const [priests,       setPriests]       = useState([]);
   const [hundi,         setHundi]         = useState([]);
@@ -788,6 +789,7 @@ function App() {
   const upInventory    = v => { setInventory(v);    DB.set("rota-inventory",    v); };
   const upItineraries  = v => { setItineraries(v);  DB.set("rota-itineraries",  v); };
   const upFbQuestions  = v => { setFbQuestions(v);  DB.set("rota-fbquestions",  v); };
+  const upDonors       = v => { setDonors(v);       DB.set("rota-donors",       v); };
   const upPrasadham    = v => { setPrasadham(v);    DB.set("rota-prasadham",    v); };
   const upHundi        = v => { setHundi(v);        DB.set("rota-hundi",        v); };
   const upBudgets      = v => { setBudgets(v);      DB.set("rota-budgets",      v); };
@@ -833,6 +835,7 @@ function App() {
     setBudgets(LS.get("rota-budgets", []));
     setPriests(storedPriests);
     setFbQuestions(LS.get("rota-fbquestions", FB_BLANK));
+    setDonors(LS.get("rota-donors", []));
         setDbLoaded(true);
         return;
       }
@@ -871,6 +874,7 @@ function App() {
         setBudgets(g("rota-budgets", []));
         setPriests(g("rota-priests", []));
         setFbQuestions(g("rota-fbquestions", FB_BLANK));
+        setDonors(g("rota-donors", []));
   };
 
   // ── Stay in sync with other devices ───────────────────────────────────────
@@ -882,7 +886,7 @@ function App() {
     const setters = { "rota-acts":setActs, "rota-members":setMembers, "rota-rotas":setRotas, "rota-specials":setSpec,
       "rota-registers":setRegs, "rota-regentries":setRegEntries, "rota-sheets":setRotaSheets, "rota-offers":setGeneralOffers,
       "rota-cash":setCashInHand, "rota-sevas":setServices, "rota-sponsorships":setSponsorships, "rota-inventory":setInventory,
-      "rota-itineraries":setItineraries, "rota-prasadham":setPrasadham, "rota-hundi":setHundi, "rota-budgets":setBudgets, "rota-priests":setPriests, "rota-fbquestions":setFbQuestions };
+      "rota-itineraries":setItineraries, "rota-prasadham":setPrasadham, "rota-hundi":setHundi, "rota-budgets":setBudgets, "rota-priests":setPriests, "rota-fbquestions":setFbQuestions, "rota-donors":setDonors };
     let busy = false;
     const refresh = async () => {
       if (busy || document.visibilityState !== "visible" || DB.pending > 0 || !DB.token) return;
@@ -1165,10 +1169,10 @@ function App() {
         {subTab==="Temple Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
         {subTab==="Feedback"        && <VolunteerFeedback fb={fbQuestions} specials={specials} itineraries={itineraries} showToast={showToast}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
-        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions}/>}
+        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors}/>}
         {subTab==="Rota Sheet"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
         {subTab==="Settings"     && <Settings config={config} upConfig={upConfig} showToast={showToast}
-    allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions}}/>}
+    allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors}}/>}
       </main>
 
       {/* ── Mobile bottom nav — hidden on desktop ── */}
@@ -5270,7 +5274,7 @@ const SP_STATUS_CLS = { Completed:"bg-slate-100 text-slate-600", Active:"bg-emer
 const shortDay = x => x ? new Date(x+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"}) : "—";
 
 // New / edit form — defined at the top level so typing never loses focus
-function SponsorshipForm({ initial, items, sevas, budgets = [], onSave, onCancel, showToast }) {
+function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onSave, onCancel, showToast }) {
   const [f, setF] = useState(initial);
   const [oneDate, setOneDate] = useState("");
   const ic = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
@@ -5296,7 +5300,12 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], onSave, onCancel
   };
   return (
     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 grid sm:grid-cols-2 gap-3">
-      <label className={lbl}>Donor name *<input value={f.donor} onChange={e=>setF({...f,donor:e.target.value})} placeholder="e.g. Ravi family" className={ic}/></label>
+      <label className={lbl}>Donor name *<input value={f.donor} list="sp-donors" autoComplete="off"
+          onChange={e=>{ const v = e.target.value, d = donors.find(x => x.name.toLowerCase() === v.trim().toLowerCase());
+            setF(d ? { ...f, donor:v, contact: f.contact || d.contact || "", email: f.email || d.email || "", gothram: f.gothram || d.gothram || "", nakshatram: f.nakshatram || d.nakshatram || "" } : { ...f, donor:v }); }}
+          placeholder="Start typing — or a new name" className={ic}/>
+        <datalist id="sp-donors">{donors.map(d => <option key={d.name} value={d.name}/>)}</datalist>
+        {f.donor.trim() && !donors.some(x => x.name.toLowerCase() === f.donor.trim().toLowerCase()) && <span className="text-[11px] font-normal text-emerald-700">New donor — added to the list when saved</span>}</label>
       <label className={lbl}>Phone<input value={f.contact||""} onChange={e=>setF({...f,contact:e.target.value})} inputMode="tel" placeholder="Optional" className={ic}/></label>
       <label className={lbl}>Email<input value={f.email||""} onChange={e=>setF({...f,email:e.target.value})} inputMode="email" placeholder="Optional" className={ic}/></label>
       <label className={lbl}>Gothram<input value={f.gothram||""} onChange={e=>setF({...f,gothram:e.target.value})} placeholder="For the Sankalpam (optional)" className={ic}/></label>
@@ -5364,7 +5373,18 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], onSave, onCancel
   );
 }
 
-function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], budgets=[], config={} }) {
+function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], budgets=[], config={}, donors=[], upDonors=()=>{} }) {
+  // Known donors: the donor list plus anyone already on a sponsorship
+  const donorKey = n => (n || "").trim().toLowerCase();
+  const knownDonors = (() => { const m = {};
+    donors.forEach(d => { if (d.name) m[donorKey(d.name)] = d; });
+    sponsorships.forEach(a => (a.donations || []).forEach(d => { const k = donorKey(d.donor); if (k && !m[k]) m[k] = { name: d.donor.trim(), contact: d.contact, email: d.email, gothram: d.gothram, nakshatram: d.nakshatram }; }));
+    return Object.values(m).sort((x, y) => x.name.localeCompare(y.name)); })();
+  const [donorOpen, setDonorOpen] = useState(false);
+  const [newDonor, setNewDonor] = useState("");
+  const addDonorName = n => { const t = (n || "").trim(); if (!t) return;
+    if (donors.some(d => donorKey(d.name) === donorKey(t))) return showToast("Already in the list", "error");
+    upDonors([...donors, { id: uid(), name: t }].sort((x, y) => x.name.localeCompare(y.name))); setNewDonor(""); showToast(t + " added"); };
   const blank = { donor:"", contact:"", email:"", gothram:"", nakshatram:"", itemKey:"", newItem:"", amount:"", frequency:"one-off", rotaDates:[], startDate:"", endDate:"", customWeeks:"", notes:"", budgetLinks:[] };
   const [budgetFilter, setBudgetFilter] = useState("");
   const [form, setForm]       = useState(null);    // null | { ...record, itemKey, areaId?(when editing) }
@@ -5404,6 +5424,11 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       return { ...a, donations: ds };
     });
     upSponsorships(list); setForm(null);
+    // a new donor joins the donor list; known donors get any details that were missing
+    const dk = donorKey(rec.donor), have = donors.find(d => donorKey(d.name) === dk);
+    const det = { contact: rec.contact, email: rec.email, gothram: rec.gothram, nakshatram: rec.nakshatram };
+    if (!have) upDonors([...donors, { id: uid(), name: rec.donor.trim(), ...Object.fromEntries(Object.entries(det).filter(([, v]) => v)) }].sort((x, y) => x.name.localeCompare(y.name)));
+    else if (Object.entries(det).some(([k, v]) => v && !have[k])) upDonors(donors.map(d => d === have ? { ...d, ...Object.fromEntries(Object.entries(det).filter(([k, v]) => v && !d[k])) } : d));
     showToast(rec.id ? "Sponsorship updated" : "Sponsorship added");
   };
   const remove = r => { upSponsorships(items.map(a => a.id === r.areaId ? { ...a, donations:(a.donations||[]).filter(d => d.id !== r.id) } : a)); setDelKey(null); showToast("Sponsorship removed"); };
@@ -5445,7 +5470,26 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
           <h2 className="font-bold text-slate-800 flex-1">🤝 Sponsorships and donations</h2>
           {!form && <button onClick={()=>setForm(blank)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold">+ New sponsorship</button>}
         </div>
-        {form && <SponsorshipForm key={form.id || "new"} initial={form} items={items} sevas={sevas} budgets={budgets} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast}/>}
+        {form && <SponsorshipForm key={form.id || "new"} initial={form} items={items} sevas={sevas} budgets={budgets} donors={knownDonors} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast}/>}
+      </div>
+
+      {/* Donor list */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+        <button onClick={()=>setDonorOpen(!donorOpen)} className="w-full flex items-center gap-2 p-4 text-left">
+          <span className="text-lg">👥</span><span className="font-bold text-slate-800 text-sm flex-1">Donors</span>
+          <span className="bg-slate-100 text-slate-600 text-xs font-semibold px-2 py-0.5 rounded-full">{knownDonors.length}</span>
+          <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (donorOpen ? "bg-slate-100 text-slate-600" : "bg-indigo-600 text-white")}>{donorOpen ? "Hide ▲" : "Show ▼"}</span>
+        </button>
+        {donorOpen && <div className="px-4 pb-4 space-y-2">
+          <p className="text-xs text-slate-500">Suggested when you type a donor's name on a sponsorship. A new name is added automatically when its sponsorship is saved.</p>
+          <div className="flex gap-2"><input value={newDonor} onChange={e=>setNewDonor(e.target.value)} onKeyDown={e=>{ if (e.key === "Enter") addDonorName(newDonor); }} placeholder="Add a donor's name" className={ic + " flex-1 min-w-0"}/>
+            <button onClick={()=>addDonorName(newDonor)} disabled={!newDonor.trim()} className="bg-indigo-600 text-white text-xs font-bold px-3 rounded-lg disabled:opacity-40">+ Add</button></div>
+          <div className="flex flex-wrap gap-1.5">
+            {knownDonors.map(d => { const listed = donors.find(x => donorKey(x.name) === donorKey(d.name));
+              return <span key={d.name} className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-full pl-2.5 pr-1 py-0.5 text-xs text-slate-700">{d.name}
+                {listed && <button onClick={()=>{ if (window.confirm("Remove " + d.name + " from the donor list? Their sponsorships stay.")) upDonors(donors.filter(x => x !== listed)); }} aria-label={"Remove " + d.name} className="w-5 h-5 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-500">×</button>}</span>; })}
+          </div>
+        </div>}
       </div>
 
       {/* All records */}
@@ -5706,7 +5750,7 @@ const MD_SECTIONS = [
   { key:"feedback",     label:"⭐ Feedback",        desc:"Questions & scores" },
 ];
 
-function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions }) {
+function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions, donors=[], upDonors }) {
   const [section, setSection] = useState(() => { const s0 = MD_START.section || "members"; MD_START.section = null; return s0; });
   return (
     <div className="space-y-5">
@@ -5740,7 +5784,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="cash"         && <MDCashInHand  cashInHand={cashInHand} upCashInHand={upCashInHand} rotaSheets={rotaSheets} showToast={showToast}/>}
       {section==="finance"      && <MDFinance      rotaSheets={rotaSheets} hundi={hundi} upHundi={upHundi} showToast={showToast} generalOffers={generalOffers} budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} config={config} sevas={sevas}/>}
       {section==="services"        && <MDServices        sevas={sevas} upServices={upServices} showToast={showToast}/>}
-      {section==="sponsorships" && <MDSponsorships sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast} sevas={sevas} budgets={budgets} config={config}/>}
+      {section==="sponsorships" && <MDSponsorships sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast} sevas={sevas} budgets={budgets} config={config} donors={donors} upDonors={upDonors}/>}
       {section==="inventory"    && <MDInventory    inventory={inventory} upInventory={upInventory} showToast={showToast}/>}
       {section==="feedback"     && <MDFeedback fb={fbQuestions} upFb={upFbQuestions} showToast={showToast} specials={specials}/>}
       {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas}/>}
@@ -5805,7 +5849,15 @@ const BUDGET_LINE_KINDS = [
   { cat:"Priest",           unit:"functions", rate:"£ per function" },
   { cat:"Running expenses", unit:"months",    rate:"£ per month" },
   { cat:"Other",            unit:"items",     rate:"£ each" },
+  { cat:"Pooja items",      unit:"weeks",     rate:"£ per week" },
 ];
+// A line can be priced per any of these; the line's own unit wins over its kind's
+const LINE_UNITS = ["weeks", "months", "quarters", "half-years", "years", "items", "hours", "functions"];
+const lineKind = l => { const k = BUDGET_LINE_KINDS.find(x => x.cat === l.cat) || BUDGET_LINE_KINDS[3];
+  const u = l.unit && LINE_UNITS.includes(l.unit) ? l.unit : k.unit;
+  return { ...k, unit: u, rate: u === "items" ? "£ each" : "£ per " + u.replace(/s$/, "") }; };
+// Yearly cost split into periods
+const BUDGET_PERIODS = [["year", "Year", 1], ["half", "Half-year", 2], ["quarter", "Quarter", 4], ["month", "Month", 12], ["week", "Week", 52]];
 const unitOf = (k, q) => parseFloat(q) === 1 ? k.unit.replace(/s$/, "") : k.unit;
 const lineCost = l => (parseFloat(l.qty) || 0) * (parseFloat(l.rate) || 0);
 const budgetCost = b => (b.lines || []).reduce((t, l) => t + lineCost(l), 0);
@@ -5888,11 +5940,11 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
         <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">What it costs</div>
         {f.lines.length === 0 && <p className="text-xs text-slate-400">Add the costs below — e.g. hall rent for so many hours, the priest per function, running costs per month.</p>}
         {f.lines.map(l => {
-          const k = BUDGET_LINE_KINDS.find(x => x.cat === l.cat) || BUDGET_LINE_KINDS[3];
+          const k = lineKind(l);
           return (
             <div key={l.id} className="grid grid-cols-12 gap-1.5 items-end">
               <label className={lbl + " col-span-12 sm:col-span-4"}>{l.cat}<input value={l.label} onChange={e=>setLine(l.id, "label", e.target.value)} placeholder={l.cat === "Hall rent" ? "e.g. Community hall" : l.cat === "Priest" ? "e.g. Priest fee" : l.cat === "Running expenses" ? "e.g. Electricity" : "What for"} className={ic}/></label>
-              <label className={lbl + " col-span-4 sm:col-span-2"}>{k.unit.charAt(0).toUpperCase() + k.unit.slice(1)}<input type="number" min="0" step="any" value={l.qty} onChange={e=>setLine(l.id, "qty", e.target.value)} className={ic}/></label>
+              <label className={lbl + " col-span-4 sm:col-span-2"}><select value={k.unit} onChange={e=>setLine(l.id, "unit", e.target.value)} className="text-xs font-semibold text-slate-600 bg-transparent -ml-1">{LINE_UNITS.map(u => <option key={u} value={u}>{u.charAt(0).toUpperCase() + u.slice(1)}</option>)}</select><input type="number" min="0" step="any" value={l.qty} onChange={e=>setLine(l.id, "qty", e.target.value)} className={ic}/></label>
               <label className={lbl + " col-span-4 sm:col-span-2"}>{k.rate}<input type="number" min="0" step="0.01" value={l.rate} onChange={e=>setLine(l.id, "rate", e.target.value)} className={ic}/></label>
               <div className="col-span-3 sm:col-span-3 text-right text-sm font-bold text-slate-700 pb-2">{gbp2(lineCost(l))}</div>
               <button onClick={()=>setF({ ...f, lines: f.lines.filter(x => x.id !== l.id) })} className="col-span-1 text-red-400 hover:text-red-600 font-bold pb-2" title="Remove line">×</button>
@@ -5948,7 +6000,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
     list.forEach(b => {
       const c = budgetCost(b), g = (funding[b.id] || {}).total || 0;
       rows.push({ cls:"grp", cells:[escHtml(budgetLabel(b)) + (b.date ? " · " + shortDay(b.date) : ""), b.kind === "yearly" ? "Yearly" : "Occasion", "", "", gbp2(c)] });
-      (b.lines || []).forEach(l => { const k = BUDGET_LINE_KINDS.find(x => x.cat === l.cat) || BUDGET_LINE_KINDS[3];
+      (b.lines || []).forEach(l => { const k = lineKind(l);
         rows.push({ cls:"sub", cells:["&nbsp;&nbsp;" + escHtml(l.cat + (l.label ? " — " + l.label : "")), "", (parseFloat(l.qty) || 0) + " " + unitOf(k, l.qty), gbp2(parseFloat(l.rate) || 0), gbp2(lineCost(l))] }); });
       ((funding[b.id] || {}).rows || []).forEach(r => rows.push({ cls:"sub", cells:["&nbsp;&nbsp;Sponsor: " + escHtml(r.donor) + " (" + escHtml(r.item) + ")", "", "", "", "−" + gbp2(r.amount)] }));
       rows.push({ cls:"tot", cells:["&nbsp;&nbsp;Sponsored " + gbp2(g), "", "", "Difference", "<span class='" + (g >= c ? "over" : "short") + "'>" + gapText(c, g) + "</span>"] });
@@ -5960,6 +6012,9 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   };
   // Copy this year's budgets to the next year, rates up by `pct` %
   const [copyOpen, setCopyOpen] = useState(false);
+  const [per, setPer] = useState("year");
+  const perDiv = (BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0])[2];
+  const perName = (BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0])[1].toLowerCase();
   const [pct, setPct] = useState("1");
   const sameName = (a, b) => a.replace(/\b\d{4}\b/g, "").trim().toLowerCase() === b.replace(/\b\d{4}\b/g, "").trim().toLowerCase();
   const toCopy = list.filter(b => !budgets.some(x => x.year === year + 1 && x.kind === b.kind && (b.kind === "yearly" || sameName(x.name, b.name))));
@@ -6014,6 +6069,14 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           <div className={"rounded-xl p-3 " + (got >= cost ? "bg-emerald-50" : "bg-red-50")}><div className="text-xs text-slate-500">Difference</div><div className={"text-lg font-black " + (got >= cost ? "text-emerald-700" : "text-red-700")}>{gapText(cost, got)}</div></div>
           <div className="bg-slate-50 rounded-xl p-3" title="Closed Rota Sheets and hundi counts — not counted against the budgets"><div className="text-xs text-slate-500">Other income so far</div><div className="text-lg font-black text-slate-600">{gbp2(otherIncome)}</div></div>
         </div>
+        {list.some(b => b.kind === "yearly") && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-slate-500">Show costs per</span>
+            <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
+              {BUDGET_PERIODS.map(([k, l]) => <button key={k} onClick={()=>setPer(k)} className={"px-2.5 py-1 rounded-md text-xs font-semibold " + (per === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{l}</button>)}
+            </div>
+            {per !== "year" && <span className="text-xs text-slate-500">Yearly budget ≈ <b className="text-indigo-700">{gbp2(list.filter(b => b.kind === "yearly").reduce((t, b) => t + budgetCost(b), 0) / perDiv)}</b> a {perName}</span>}
+          </div>)}
         <div className="divide-y divide-slate-100">
           {list.map(b => {
             const c = budgetCost(b), fd = funding[b.id] || { total:0, rows:[] }, g = fd.total;
@@ -6023,6 +6086,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
                   <span className={"text-xs font-semibold px-2 py-0.5 rounded-full " + (b.kind === "yearly" ? "bg-indigo-100 text-indigo-700" : "bg-amber-100 text-amber-800")}>{b.kind === "yearly" ? "Yearly" : "★ Occasion"}</span>
                   <span className="font-bold text-slate-800">{b.name}</span>
                   {b.date && <span className="text-xs text-slate-400">{shortDay(b.date)}</span>}
+                  {b.kind === "yearly" && per !== "year" && <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">≈ {gbp2(c / perDiv)} a {perName}</span>}
                   <span className="ml-auto text-xs text-slate-500">{gbp2(g)} of {gbp2(c)}</span>
                   <span className={"text-xs font-bold " + (g >= c ? "text-emerald-700" : "text-red-600")}>{gapText(c, g)}</span>
                 </div>
@@ -6036,13 +6100,13 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
                 </div>
                 {open === b.id && (
                   <div className="grid md:grid-cols-2 gap-3 pt-1">
-                    <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Cost</th><th className="text-right">Qty × rate</th><th className="text-right">£</th><th className="text-right">Funded</th></tr></thead>
-                      <tbody>{(b.lines || []).map(l => { const k = BUDGET_LINE_KINDS.find(x => x.cat === l.cat) || BUDGET_LINE_KINDS[3];
+                    <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Cost</th><th className="text-right">Qty × rate</th><th className="text-right">£</th>{b.kind === "yearly" && per !== "year" && <th className="text-right text-indigo-700">a {perName}</th>}<th className="text-right">Funded</th></tr></thead>
+                      <tbody>{(b.lines || []).map(l => { const k = lineKind(l);
                         const lc = lineCost(l), lg = (fd.lines || {})[l.id] || 0;
-                        return <tr key={l.id} className="border-b border-slate-50 align-top"><td className="py-1">{lineName(l)}</td><td className="text-right whitespace-nowrap">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbp2(parseFloat(l.rate) || 0)}</td><td className="text-right font-semibold">{gbp2(lc)}</td>
+                        return <tr key={l.id} className="border-b border-slate-50 align-top"><td className="py-1">{lineName(l)}</td><td className="text-right whitespace-nowrap">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbp2(parseFloat(l.rate) || 0)}</td><td className="text-right font-semibold">{gbp2(lc)}</td>{b.kind === "yearly" && per !== "year" && <td className="text-right text-indigo-700 font-semibold">{gbp2(lc / perDiv)}</td>}
                           <td className="text-right whitespace-nowrap"><div className="font-semibold">{gbp2(lg)}</div><div className={"text-[10px] " + (lg >= lc ? "text-emerald-700" : "text-red-500")}>{gapText(lc, lg)}</div></td></tr>; })}
                         {(() => { const wh = fd.rows.filter(r => !r.lineId).reduce((t, r) => t + r.amount, 0);
-                          return wh > 0 ? <tr className="text-slate-500"><td className="py-1 italic" colSpan="3">Towards the whole budget</td><td className="text-right font-semibold">{gbp2(wh)}</td></tr> : null; })()}</tbody></table>
+                          return wh > 0 ? <tr className="text-slate-500"><td className="py-1 italic" colSpan={b.kind === "yearly" && per !== "year" ? 4 : 3}>Towards the whole budget</td><td className="text-right font-semibold">{gbp2(wh)}</td></tr> : null; })()}</tbody></table>
                     <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Received from</th><th className="text-left">For</th><th className="text-right">£</th></tr></thead>
                       <tbody>{fd.rows.length === 0 ? <tr><td colSpan="3" className="py-1 text-slate-400">Nothing yet — link sponsorships from Temple Admin → Sponsorships; service donations on closed Rota Sheets count towards the yearly budget.</td></tr>
                         : fd.rows.map((r, i) => { const l = (b.lines || []).find(x => x.id === r.lineId);
@@ -10035,6 +10099,7 @@ function DataToolsPanel({ showToast, allData }) {
     "rota-budgets":      allData.budgets,
     "rota-priests":      allData.priests,
     "rota-fbquestions":  allData.fbQuestions,
+    "rota-donors":       allData.donors,
   };
 
   const migrate = async () => {
