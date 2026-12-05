@@ -5200,7 +5200,9 @@ function MDServices({ sevas, upServices, showToast }) {
             <tbody>
               {sevas.map((sv, i) => editing===sv.id ? (
                 <tr key={sv.id} className="bg-indigo-50 border-b border-slate-100">
-                  <td className="px-3 py-2"><input value={draft.name} onChange={e=>setDraft(p=>({...p,name:e.target.value}))} className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-300"/></td>
+                  <td className="px-3 py-2"><input value={draft.name} onChange={e=>setDraft(p=>({...p,name:e.target.value}))} className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-300"/>
+                    <div className="md:hidden mt-1"><select value={serviceBudgetCat(draft)} onChange={e=>setDraft(p=>({...p,budgetCat:e.target.value}))} className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white">
+                      {BUDGET_LINE_KINDS.map(k => <option key={k.cat} value={k.cat}>📒 {k.cat}</option>)}<option value="">📒 Not counted</option></select></div></td>
                   <td className="px-3 py-2 hidden sm:table-cell"><input value={draft.items} onChange={e=>setDraft(p=>({...p,items:e.target.value}))} className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-300"/></td>
                   <td className="px-3 py-2"><input type="number" min="0" step="0.01" value={draft.charge} onChange={e=>setDraft(p=>({...p,charge:e.target.value}))} className="w-20 border rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-indigo-300"/></td>
                   <td className="px-3 py-2 hidden md:table-cell"><select value={serviceBudgetCat(draft)} onChange={e=>setDraft(p=>({...p,budgetCat:e.target.value}))} className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white">
@@ -5212,7 +5214,8 @@ function MDServices({ sevas, upServices, showToast }) {
                 </tr>
               ) : (
                 <tr key={sv.id} className={`border-b border-slate-100 ${i%2===0?"bg-white":"bg-slate-50 bg-opacity-40"} hover:bg-indigo-50 bg-opacity-30`}>
-                  <td className="px-4 py-2.5 font-semibold text-slate-800">{sv.name}</td>
+                  <td className="px-4 py-2.5 font-semibold text-slate-800">{sv.name}
+                    <div className="md:hidden text-[11px] font-normal">{serviceBudgetCat(sv) ? <span className="text-indigo-600">📒 {serviceBudgetCat(sv)}</span> : <span className="text-slate-400">📒 Not counted</span>}</div></td>
                   <td className="px-4 py-2.5 text-slate-500 text-xs hidden sm:table-cell">{sv.items||<span className="text-slate-300">—</span>}</td>
                   <td className="px-4 py-2.5 text-center font-bold text-emerald-700">£{sv.charge}</td>
                   <td className="px-4 py-2.5 text-xs hidden md:table-cell">{serviceBudgetCat(sv) ? <span className="text-indigo-700">{serviceBudgetCat(sv)}</span> : <span className="text-slate-400">Not counted</span>}</td>
@@ -5457,13 +5460,17 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
         </div>
         {shown.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">No sponsorships{records.length ? " match" : " yet"}.</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[780px]">
-              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th+" text-right"}>Paid £</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
+            <table className="w-full text-sm min-w-[900px]">
+              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th}>Budget</th><th className={th+" text-right"}>Paid £</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
               <tbody>
                 {shown.map(r => (
                   <tr key={r.areaId+r.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="px-2 py-2"><div className="font-medium text-slate-800">{r.donor}</div>{r.contact && <div className="text-xs text-slate-400">{r.contact}</div>}</td>
-                    <td className="px-2 py-2">{r.item}{budgetNames(r).length > 0 && <div className="text-xs text-indigo-500">📒 {budgetNames(r).join(", ")}</div>}</td>
+                    <td className="px-2 py-2">{r.item}</td>
+                    <td className="px-2 py-2 text-xs">{(r.budgetLinks || []).length === 0 ? <span className="text-slate-300">—</span>
+                      : (r.budgetLinks || []).map((l, i) => { const b = budgets.find(x => x.id === l.budgetId); if (!b) return null;
+                          const ln = (b.lines || []).find(x => x.id === l.lineId);
+                          return <div key={i} className="text-indigo-700 whitespace-nowrap">📒 {budgetLabel(b)} <span className="text-slate-500">→ {ln ? lineName(ln) : "Whole budget"} · £{parseFloat(l.amount || 0).toFixed(2)}</span></div>; })}</td>
                     <td className="px-2 py-2 text-right font-semibold">{parseFloat(r.amount||0).toFixed(2)}</td>
                     <td className="px-2 py-2 capitalize">{r.frequency}</td>
                     <td className="px-2 py-2 whitespace-nowrap">{shortDay(r.first)}{r.dates.length > 1 ? " – "+shortDay(r.last) : ""}</td>
