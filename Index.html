@@ -1722,7 +1722,11 @@ function buildMonthGrids(from, to, allSlots, rotas) {
 const MD_START = { section: null };
 const ymdOf = d => { const x = d instanceof Date ? d : new Date(d); return isNaN(x) ? "" : x.getFullYear() + "-" + String(x.getMonth()+1).padStart(2,"0") + "-" + String(x.getDate()).padStart(2,"0"); };
 const nOf = (n, one, many) => n + " " + (n === 1 ? one : many);
-const gbp0 = n => (n < 0 ? "−£" : "£") + Math.abs(Math.round(n || 0)).toLocaleString("en-GB");
+// Whole pounds, rounded up (to the penny first, so £120.0000001 stays £120)
+const ceilGBP = n => Math.ceil(Math.round((n || 0) * 100) / 100 - 1e-9);
+const gbp0 = n => { const v = ceilGBP(n); return (v < 0 ? "−£" : "£") + Math.abs(v).toLocaleString("en-GB"); };
+// A unit rate: whole pounds when it is whole, else with pence (£1.50)
+const gbpRate = n => { const v = Math.round((n || 0) * 100) / 100; return "£" + v.toLocaleString("en-GB", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 
 function DashSection({ title, right, children }) {
   return (
@@ -5360,7 +5364,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
                 {(b.lines || []).map(x => <option key={x.id} value={x.id}>{lineName(x)} ({gbp2(lineCost(x))})</option>)}
               </select>}
             </div>); })}
-          {links.length > 1 && <div className="text-xs text-slate-400">Split between budgets: £{linked.toFixed(2)} of £{(parseFloat(f.amount) || 0).toFixed(2)}</div>}
+          {links.length > 1 && <div className="text-xs text-slate-400">Split between budgets: {gbp0(linked)} of {gbp0(parseFloat(f.amount) || 0)}</div>}
         </div>
       )}
       <label className={lbl+" sm:col-span-2"}>Notes<input value={f.notes||""} onChange={e=>setF({...f,notes:e.target.value})} placeholder="Optional" className={ic}/></label>
@@ -5448,17 +5452,17 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
     const what = [itemFilter && "Item: " + ((items.find(a => a.id === itemFilter) || {}).name || ""), statusFilter && "Status: " + statusFilter,
       budgetFilter && "Budget: " + (budgetFilter === "none" ? "not linked" : budgetLabel(budgets.find(b => b.id === budgetFilter) || { name:"" })), search && "Search: “" + search + "”"].filter(Boolean).join(" · ");
     popupBlocked(printTableReport({ title:"Sponsorships", subtitle: what || "All records", config, fileTitle:"Sponsorships",
-      head:[["Donor",20],["Contact",15],["Item",13],["Paid £",9,"r"],["How often",10],["From – to",17],["Days",7,"c"],["Status",9]],
-      rows: shown.map(r => ({ cells:[escHtml(r.donor), escHtml(r.contact || ""), escHtml(r.item), parseFloat(r.amount || 0).toFixed(2), cap(r.frequency), range(r), r.done + "/" + r.dates.length, r.status] }))
-        .concat(shown.length ? [{ cls:"tot", cells:["Total", "", "", sumPaid(shown).toFixed(2), "", "", "", ""] }] : []),
+      head:[["Donor",20],["Contact",15],["Item",13],["Paid",9,"r"],["How often",10],["From – to",17],["Days",7,"c"],["Status",9]],
+      rows: shown.map(r => ({ cells:[escHtml(r.donor), escHtml(r.contact || ""), escHtml(r.item), gbp0(parseFloat(r.amount || 0)), cap(r.frequency), range(r), r.done + "/" + r.dates.length, r.status] }))
+        .concat(shown.length ? [{ cls:"tot", cells:["Total", "", "", gbp0(sumPaid(shown)), "", "", "", ""] }] : []),
       stats:[["Records", shown.length], ["Sponsors", new Set(shown.map(r => r.donor.toLowerCase())).size], ["Total paid", gbp2(sumPaid(shown))], ["Days still to come", shown.reduce((t, r) => t + r.dates.length - r.done, 0)]] }));
   };
   const reportPdf = () => {
     const rs = rep.slice().sort((x, y) => (x.first || "").localeCompare(y.first || ""));
     popupBlocked(printTableReport({ title:"Sponsors — " + repArea.name, subtitle:"Past, present and future", config, fileTitle:"Sponsors - " + repArea.name,
-      head:[["Donor",22],["Paid £",10,"r"],["How often",11],["From – to",19],["Done",8,"c"],["To come",9,"c"],["Next",11],["Status",10]],
-      rows: rs.map(r => ({ cells:[escHtml(r.donor), parseFloat(r.amount || 0).toFixed(2), cap(r.frequency), range(r), r.done, r.dates.length - r.done, shortDay(r.next), r.status] }))
-        .concat(rs.length ? [{ cls:"tot", cells:["Total", sumPaid(rs).toFixed(2), "", "", rs.reduce((t, r) => t + r.done, 0), rs.reduce((t, r) => t + r.dates.length - r.done, 0), "", ""] }] : []),
+      head:[["Donor",22],["Paid",10,"r"],["How often",11],["From – to",19],["Done",8,"c"],["To come",9,"c"],["Next",11],["Status",10]],
+      rows: rs.map(r => ({ cells:[escHtml(r.donor), gbp0(parseFloat(r.amount || 0)), cap(r.frequency), range(r), r.done, r.dates.length - r.done, shortDay(r.next), r.status] }))
+        .concat(rs.length ? [{ cls:"tot", cells:["Total", gbp0(sumPaid(rs)), "", "", rs.reduce((t, r) => t + r.done, 0), rs.reduce((t, r) => t + r.dates.length - r.done, 0), "", ""] }] : []),
       stats:[["Sponsors", new Set(rs.map(r => r.donor.toLowerCase())).size], ["Total paid", gbp2(sumPaid(rs))], ["Days covered", rs.reduce((t, r) => t + r.dates.length, 0)], ["Days still to come", rs.reduce((t, r) => t + r.dates.length - r.done, 0)]] }));
   };
 
@@ -5505,7 +5509,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
         {shown.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">No sponsorships{records.length ? " match" : " yet"}.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[900px]">
-              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th}>Budget</th><th className={th+" text-right"}>Paid £</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
+              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th}>Budget</th><th className={th+" text-right"}>Paid</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
               <tbody>
                 {shown.map(r => (
                   <tr key={r.areaId+r.id} className="border-b border-slate-100 hover:bg-slate-50">
@@ -5514,8 +5518,8 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
                     <td className="px-2 py-2 text-xs">{(r.budgetLinks || []).length === 0 ? <span className="text-slate-300">—</span>
                       : (r.budgetLinks || []).map((l, i) => { const b = budgets.find(x => x.id === l.budgetId); if (!b) return null;
                           const ln = (b.lines || []).find(x => x.id === l.lineId);
-                          return <div key={i} className="text-indigo-700 whitespace-nowrap">📒 {budgetLabel(b)} <span className="text-slate-500">→ {ln ? lineName(ln) : "Whole budget"} · £{parseFloat(l.amount || 0).toFixed(2)}</span></div>; })}</td>
-                    <td className="px-2 py-2 text-right font-semibold">{parseFloat(r.amount||0).toFixed(2)}</td>
+                          return <div key={i} className="text-indigo-700 whitespace-nowrap">📒 {budgetLabel(b)} <span className="text-slate-500">→ {ln ? lineName(ln) : "Whole budget"} · {gbp0(parseFloat(l.amount || 0))}</span></div>; })}</td>
+                    <td className="px-2 py-2 text-right font-semibold">{gbp0(parseFloat(r.amount||0))}</td>
                     <td className="px-2 py-2 capitalize">{r.frequency}</td>
                     <td className="px-2 py-2 whitespace-nowrap">{shortDay(r.first)}{r.dates.length > 1 ? " – "+shortDay(r.last) : ""}</td>
                     <td className="px-2 py-2 text-right">{r.done}/{r.dates.length}</td>
@@ -5542,17 +5546,17 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
         </div>
         {repArea && (<>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[["Sponsors", new Set(rep.map(r=>r.donor.toLowerCase())).size], ["Total paid", "£"+rep.reduce((t,r)=>t+parseFloat(r.amount||0),0).toFixed(2)],
+            {[["Sponsors", new Set(rep.map(r=>r.donor.toLowerCase())).size], ["Total paid", gbp0(rep.reduce((t,r)=>t+parseFloat(r.amount||0),0))],
               ["Days covered", rep.reduce((t,r)=>t+r.dates.length,0)], ["Days still to come", rep.reduce((t,r)=>t+(r.dates.length-r.done),0)]].map(([l,v]) => (
               <div key={l} className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">{l}</div><div className="text-lg font-black text-slate-800">{v}</div></div>
             ))}
           </div>
           {rep.length === 0 ? <p className="text-sm text-slate-400">No sponsors for {repArea.name} yet.</p> : (
             <div className="overflow-x-auto"><table className="w-full text-sm min-w-[640px]">
-              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th+" text-right"}>Paid £</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Weeks done</th><th className={th+" text-right"}>To come</th><th className={th}>Next</th><th className={th}>Status</th></tr></thead>
+              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th+" text-right"}>Paid</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Weeks done</th><th className={th+" text-right"}>To come</th><th className={th}>Next</th><th className={th}>Status</th></tr></thead>
               <tbody>{rep.slice().sort((x,y)=>(x.first||"").localeCompare(y.first||"")).map(r => (
                 <tr key={r.id} className="border-b border-slate-100">
-                  <td className="px-2 py-2 font-medium">{r.donor}</td><td className="px-2 py-2 text-right">{parseFloat(r.amount||0).toFixed(2)}</td>
+                  <td className="px-2 py-2 font-medium">{r.donor}</td><td className="px-2 py-2 text-right">{gbp0(parseFloat(r.amount||0))}</td>
                   <td className="px-2 py-2 capitalize">{r.frequency}</td><td className="px-2 py-2 whitespace-nowrap">{shortDay(r.first)}{r.dates.length>1?" – "+shortDay(r.last):""}</td>
                   <td className="px-2 py-2 text-right">{r.done}</td><td className="px-2 py-2 text-right">{r.dates.length - r.done}</td>
                   <td className="px-2 py-2 whitespace-nowrap">{shortDay(r.next)}</td>
@@ -5861,7 +5865,7 @@ const BUDGET_PERIODS = [["year", "Year", 1], ["half", "Half-year", 2], ["quarter
 const unitOf = (k, q) => parseFloat(q) === 1 ? k.unit.replace(/s$/, "") : k.unit;
 const lineCost = l => (parseFloat(l.qty) || 0) * (parseFloat(l.rate) || 0);
 const budgetCost = b => (b.lines || []).reduce((t, l) => t + lineCost(l), 0);
-const gbp2 = n => "£" + (n || 0).toFixed(2);
+const gbp2 = n => gbp0(n);
 const budgetLabel = b => b.name.includes(String(b.year)) ? b.name : b.name + " " + b.year;
 // Budget category a service's Rota Sheet donations count towards ("" = not counted)
 const SERVICE_BUDGET_DEFAULT = "Running expenses";
@@ -6001,7 +6005,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
       const c = budgetCost(b), g = (funding[b.id] || {}).total || 0;
       rows.push({ cls:"grp", cells:[escHtml(budgetLabel(b)) + (b.date ? " · " + shortDay(b.date) : ""), b.kind === "yearly" ? "Yearly" : "Occasion", "", "", gbp2(c)] });
       (b.lines || []).forEach(l => { const k = lineKind(l);
-        rows.push({ cls:"sub", cells:["&nbsp;&nbsp;" + escHtml(l.cat + (l.label ? " — " + l.label : "")), "", (parseFloat(l.qty) || 0) + " " + unitOf(k, l.qty), gbp2(parseFloat(l.rate) || 0), gbp2(lineCost(l))] }); });
+        rows.push({ cls:"sub", cells:["&nbsp;&nbsp;" + escHtml(l.cat + (l.label ? " — " + l.label : "")), "", (parseFloat(l.qty) || 0) + " " + unitOf(k, l.qty), gbpRate(parseFloat(l.rate) || 0), gbp2(lineCost(l))] }); });
       ((funding[b.id] || {}).rows || []).forEach(r => rows.push({ cls:"sub", cells:["&nbsp;&nbsp;Sponsor: " + escHtml(r.donor) + " (" + escHtml(r.item) + ")", "", "", "", "−" + gbp2(r.amount)] }));
       rows.push({ cls:"tot", cells:["&nbsp;&nbsp;Sponsored " + gbp2(g), "", "", "Difference", "<span class='" + (g >= c ? "over" : "short") + "'>" + gapText(c, g) + "</span>"] });
     });
@@ -6103,7 +6107,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
                     <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Cost</th><th className="text-right">Qty × rate</th><th className="text-right">£</th>{b.kind === "yearly" && per !== "year" && <th className="text-right text-indigo-700">a {perName}</th>}<th className="text-right">Funded</th></tr></thead>
                       <tbody>{(b.lines || []).map(l => { const k = lineKind(l);
                         const lc = lineCost(l), lg = (fd.lines || {})[l.id] || 0;
-                        return <tr key={l.id} className="border-b border-slate-50 align-top"><td className="py-1">{lineName(l)}</td><td className="text-right whitespace-nowrap">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbp2(parseFloat(l.rate) || 0)}</td><td className="text-right font-semibold">{gbp2(lc)}</td>{b.kind === "yearly" && per !== "year" && <td className="text-right text-indigo-700 font-semibold">{gbp2(lc / perDiv)}</td>}
+                        return <tr key={l.id} className="border-b border-slate-50 align-top"><td className="py-1">{lineName(l)}</td><td className="text-right whitespace-nowrap">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</td><td className="text-right font-semibold">{gbp2(lc)}</td>{b.kind === "yearly" && per !== "year" && <td className="text-right text-indigo-700 font-semibold">{gbp2(lc / perDiv)}</td>}
                           <td className="text-right whitespace-nowrap"><div className="font-semibold">{gbp2(lg)}</div><div className={"text-[10px] " + (lg >= lc ? "text-emerald-700" : "text-red-500")}>{gapText(lc, lg)}</div></td></tr>; })}
                         {(() => { const wh = fd.rows.filter(r => !r.lineId).reduce((t, r) => t + r.amount, 0);
                           return wh > 0 ? <tr className="text-slate-500"><td className="py-1 italic" colSpan={b.kind === "yearly" && per !== "year" ? 4 : 3}>Towards the whole budget</td><td className="text-right font-semibold">{gbp2(wh)}</td></tr> : null; })()}</tbody></table>
