@@ -681,11 +681,11 @@ fit();Array.prototype.forEach.call(document.images,function(i){i.addEventListene
 </body></html>`;
 }
 
-async function posterPdf(html, name) {
+async function posterPdf(html, name, portrait = false) {
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
   const frame = document.createElement("iframe");
-  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1123px;height:794px;border:0";
+  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:" + (portrait ? 794 : 1123) + "px;height:" + (portrait ? 1123 : 794) + "px;border:0";
   document.body.appendChild(frame);
   try {
     const doc = frame.contentDocument;
@@ -693,8 +693,8 @@ async function posterPdf(html, name) {
     await Promise.all([...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
     await new Promise(r => setTimeout(r, 300));
     const canvas = await window.html2canvas(doc.querySelector(".poster"), { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
-    const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 297, 210);
+    const pdf = new window.jspdf.jsPDF({ orientation: portrait ? "portrait" : "landscape", unit: "mm", format: "a4" });
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, portrait ? 210 : 297, portrait ? 297 : 210);
     return new File([pdf.output("blob")], name, { type: "application/pdf" });
   } finally { frame.remove(); }
 }
@@ -711,17 +711,90 @@ const shrinkImage = (file, max = 900) => new Promise((ok, fail) => {
   r.onerror = () => fail(new Error("Couldn't read the file")); r.readAsDataURL(file);
 });
 
-function PosterPreview({ html }) {
+
+// ── Special occasion invitation (A4 portrait) ──
+const fmt12 = t => { const m = /^(\d{1,2})[:.](\d{2})\s*([ap]m)?$/i.exec((t || "").trim()); if (!m) return (t || "").trim();
+  let h = parseInt(m[1]), mi = m[2]; const ap = m[3] ? m[3].toLowerCase() : (h >= 12 ? "pm" : "am");
+  if (!m[3]) h = h % 12 || 12; return h + (mi !== "00" ? ":" + mi : "") + ap; };
+const addHours = (t, hrs) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(t || ""); const n = parseFloat(hrs); if (!m || !n) return "";
+  const mins = parseInt(m[1]) * 60 + parseInt(m[2]) + Math.round(n * 60); return String(Math.floor(mins / 60) % 24).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0"); };
+function invFill(row, itineraries, config, st) {
+  const its = itineraries.filter(x => x.date === row.day && !isClosure(x));
+  const it = its.find(x => x.published) || its[0] || null;
+  const start = (it && it.time) || "", end = start ? addHours(start, config.duration) : "";
+  const d = new Date(row.day + "T12:00:00");
+  return {
+    greeting: "Aum Ganeshaya Namaha",
+    name: (config.fullName || config.orgName || "") + (config.orgName && config.fullName && !config.fullName.includes(config.orgName) ? " (" + config.orgName + ")" : ""),
+    invite: "Invites everyone to celebrate",
+    occasion: row.occasions[0] || (it && it.title) || "Weekly Pooja",
+    when: d.toLocaleDateString("en-GB", { weekday: "long" }) + ", " + posterDate(row.day) + (start ? ", " + fmt12(start) + (end ? "-" + fmt12(end) : "") : ""),
+    venue: st.address || "",
+    programme: it ? ((it.items || []).map(x => x.name).filter(Boolean).join("\n") || it.desc || "") : "",
+    appeal: (config.orgName || "We") + " welcomes any donation towards\nAnnadhanam/Abhishekam/Flowers/Fruits",
+    bank: (st.donate || "").replace(/^\s*to donate:\s*/i, ""),
+    contact: [st.email, st.phone].filter(Boolean).length ? "Contact: " + [st.email, st.phone].filter(Boolean).join(" / ") : "",
+    pics: [] };
+}
+function invHtml(st, v) {
+  const pics = (v.pics && v.pics.filter(Boolean).length ? v.pics.filter(Boolean) : [(st.images || {}).deity || posterAsset("deity.jpg")]).slice(0, 2);
+  const row = (ch, n) => Array.from({ length: n }, () => ch).join("");
+  const br = t => escP(t || "").replace(/\n/g, "<br>");
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff;font-family:Calibri,"Segoe UI",Candara,Arial,sans-serif}
+.poster{width:794px;height:1123px;background:#fff200;position:relative;overflow:hidden}
+.top{position:absolute;top:2px;left:0;right:0;height:44px;font-size:28px;line-height:44px;text-align:center;white-space:nowrap;overflow:hidden}
+.bot{position:absolute;bottom:4px;left:0;right:0;height:44px;font-size:30px;line-height:44px;text-align:center;white-space:nowrap;overflow:hidden}
+.side{position:absolute;top:52px;bottom:52px;width:44px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;font-size:28px}
+.l{left:8px}.r{right:8px}
+.in{position:absolute;left:62px;right:62px;top:50px;bottom:54px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.greet{color:#1f3c88;font-weight:800;font-size:28px}
+.photos{display:flex;gap:20px;justify-content:center;align-items:center;height:400px;margin:8px 0 10px;width:100%}
+.photos img{max-height:100%;max-width:${pics.length > 1 ? 300 : 460}px}
+.name{color:#1f4a9c;font-weight:800;font-size:31px;line-height:1.15}
+.inv{color:#1f4a9c;font-weight:700;font-size:22px;margin-top:8px}
+.occ{color:#c0571a;font-weight:800;font-size:34px;line-height:1.15}
+.when{color:#c0571a;font-weight:800;font-size:23px;margin-top:10px}
+.venue{color:#1f3c88;font-weight:800;font-size:19px;margin-top:10px}
+.prog{color:#1f3c88;font-size:var(--fs,24px);line-height:1.35;flex:1;min-height:0;overflow:hidden;width:100%;display:flex;flex-direction:column;justify-content:center}
+.app{display:flex;align-items:center;gap:12px;color:#c0141c;font-size:20px;line-height:1.35}
+.app .h{font-size:34px}
+</style></head><body><div class="poster">
+<div class="top">${row("🌿🌼", 16)}</div>
+<div class="side l">${row("<div>🪔</div>", 14)}</div><div class="side r">${row("<div>🪔</div>", 14)}</div>
+<div class="in">
+ ${v.greeting ? '<div class="greet">' + escP(v.greeting) + "</div>" : ""}
+ <div class="photos">${pics.map(u => '<img src="' + escP(u) + '" crossorigin="anonymous">').join("")}</div>
+ <div class="name">${escP(v.name)}</div>
+ ${v.invite ? '<div class="inv">' + escP(v.invite) + "</div>" : ""}
+ <div class="occ">${escP(v.occasion)}</div>
+ <div class="when">${escP(v.when).replace(/(\d+)(st|nd|rd|th)\b/, "$1<sup style='font-size:.55em'>$2</sup>")}</div>
+ ${v.venue ? '<div class="venue">' + escP(v.venue) + "</div>" : ""}
+ <div class="prog" id="pbody"><div>${br(v.programme)}</div></div>
+ <div class="app"><span class="h">🙏</span><div>${br(v.appeal)}${v.bank ? "<br>" + br(v.bank) : ""}${v.contact ? "<br>" + br(v.contact) : ""}</div><span class="h">🙏</span></div>
+</div>
+<div class="bot">${row("🪔", 16)}</div>
+</div>
+<script>(function(){var b=document.getElementById("pbody"),f=24;function fit(){while(b.scrollHeight>b.clientHeight+1&&f>11){f-=.5;b.style.setProperty("--fs",f+"px");}}
+fit();Array.prototype.forEach.call(document.images,function(i){i.addEventListener("load",fit);});})();</script>
+</body></html>`;
+}
+
+function PosterPreview({ html, portrait = false }) {
   const box = useRef(null);
   const [w, setW] = useState(600);
   useEffect(() => { const el = box.current; if (!el) return;
     const on = () => setW(el.clientWidth); on();
     const ro = window.ResizeObserver ? new ResizeObserver(on) : null; ro ? ro.observe(el) : window.addEventListener("resize", on);
     return () => ro ? ro.disconnect() : window.removeEventListener("resize", on); }, []);
-  const k = w / 1123;
+  const W = portrait ? 794 : 1123, H = portrait ? 1123 : 794, k = w / W;
   return (
-    <div ref={box} className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white" style={{ height: 794 * k }}>
-      <iframe title="Poster preview" srcDoc={html} style={{ width: 1123, height: 794, border: 0, transform: "scale(" + k + ")", transformOrigin: "0 0" }}/>
+    <div className="relative">
+      <span className="absolute top-2 left-2 z-10 bg-amber-400 text-amber-950 text-[11px] font-black px-2 py-0.5 rounded-full shadow">DRAFT — check before sharing</span>
+      <div ref={box} className="w-full overflow-hidden rounded-lg border-2 border-dashed border-amber-300 bg-white" style={{ height: H * k }}>
+        <iframe title="Poster preview" srcDoc={html} style={{ width: W, height: H, border: 0, transform: "scale(" + k + ")", transformOrigin: "0 0" }}/>
+      </div>
     </div>
   );
 }
@@ -754,6 +827,25 @@ function MDPosters({ poster = {}, upPoster, config = {}, specials = [], sponsors
   const download = async () => { try { const f = await make(); const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
     catch (e) { showToast(e.message || "Couldn't make the PDF", "error"); } };
   const [setOpen, setSetOpen] = useState(!(poster.settings && poster.settings.email));
+  const [folds, setFolds] = useState({ thanks: false, invite: false });
+  const tog = k => setFolds({ ...folds, [k]: !folds[k] });
+  // Invitation: upcoming days, the next special occasion first
+  const ahead = (() => { const to = localDay(new Date(Date.now() + 200 * 864e5)); return rotaDayRows(y, y + 1, specials).filter(r => r.day >= today && r.day <= to); })();
+  const [iday, setIday] = useState(() => (ahead.find(r => r.occasions.length) || ahead[0] || { day: today }).day);
+  const irow = ahead.find(r => r.day === iday) || { day: iday, keys: [], occasions: [] };
+  const [inv, setInv] = useState(() => (poster.invites || {})[iday] || invFill(irow, itineraries, config, st));
+  const saveInv = () => { const all = { ...(poster.invites || {}), [iday]: inv };
+    upPoster({ ...poster, invites: Object.keys(all).sort().slice(-10).reduce((o, k) => (o[k] = all[k], o), {}) }); };
+  const pickInv = d => { saveInv(); setIday(d); const r = ahead.find(x => x.day === d) || { day: d, keys: [], occasions: [] };
+    setInv((poster.invites || {})[d] || invFill(r, itineraries, config, st)); };
+  const invPage = invHtml(st, inv);
+  const invName = (inv.occasion || "Invitation") + " " + iday + ".pdf";
+  const makeInv = async () => { saveInv(); return posterPdf(invPage, invName, true); };
+  const downloadInv = async () => { try { const f = await makeInv(); const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
+    catch (e) { showToast(e.message || "Couldn't make the PDF", "error"); } };
+  const setInvPic = async (i, file) => { if (!file) return;
+    try { const url = await shrinkImage(file, 900); const pics = (inv.pics || []).slice(); pics[i] = url; setInv({ ...inv, pics }); }
+    catch (e) { showToast(e.message, "error"); } };
   const ic = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
   const lbl = "block text-xs font-semibold text-slate-600";
   const dayLabel = r => new Date(r.day + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) + (r.occasions.length ? " · " + r.occasions.join(", ") : "") + (r.day > today ? " (coming)" : "");
@@ -768,11 +860,14 @@ function MDPosters({ poster = {}, upPoster, config = {}, specials = [], sponsors
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-        <div>
-          <h2 className="font-bold text-slate-800">🖼 Thank-you poster</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Pick a rota day or special occasion — its sponsors, Prasadham provider and events fill the poster. Check and change any wording, then make the PDF or send it on WhatsApp.</p>
-        </div>
+      <p className="text-xs text-slate-500 px-1">Pick a poster and a day. The app fills in the details from the rota, sponsorships, Prasadham and the Event Schedule as a <b>draft</b> — check and change any wording, then make the PDF or send it on WhatsApp.</p>
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+        <button onClick={() => tog("thanks")} className="w-full flex items-center gap-2 p-4 text-left">
+          <span className="text-lg">🙏</span>
+          <span className="flex-1 min-w-0"><span className="block font-bold text-slate-800 text-sm">Thank-you poster</span><span className="block text-xs text-slate-500">Thanks the sponsors of a rota day or occasion · A4 landscape</span></span>
+          <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (folds.thanks ? "bg-slate-100 text-slate-600" : "bg-indigo-600 text-white")}>{folds.thanks ? "Hide ▲" : "Open ▼"}</span>
+        </button>
+        {folds.thanks && <div className="px-4 pb-4">
         <div className="grid md:grid-cols-5 gap-4">
           <div className="md:col-span-2 space-y-3">
             <label className={lbl}>Rota day / occasion
@@ -804,11 +899,55 @@ function MDPosters({ poster = {}, upPoster, config = {}, specials = [], sponsors
             <p className="text-[11px] text-slate-400 text-right">On a phone: tap WhatsApp, then Send PDF, and choose the group.</p>
           </div>
         </div>
+        </div>}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+        <button onClick={() => tog("invite")} className="w-full flex items-center gap-2 p-4 text-left">
+          <span className="text-lg">🪔</span>
+          <span className="flex-1 min-w-0"><span className="block font-bold text-slate-800 text-sm">Special occasion invitation</span><span className="block text-xs text-slate-500">Invites everyone to a festival or special pooja · A4 portrait</span></span>
+          <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (folds.invite ? "bg-slate-100 text-slate-600" : "bg-indigo-600 text-white")}>{folds.invite ? "Hide ▲" : "Open ▼"}</span>
+        </button>
+        {folds.invite && <div className="px-4 pb-4">
+        <div className="grid md:grid-cols-5 gap-4">
+          <div className="md:col-span-3 space-y-2">
+            <label className={lbl}>Occasion / day
+              <select value={iday} onChange={e => pickInv(e.target.value)} className={ic}>
+                {ahead.map(r => <option key={r.day} value={r.day}>{dayLabel(r)}</option>)}
+              </select></label>
+            {[["greeting", "Top line"], ["name", "Temple name"], ["invite", "Invitation line"], ["occasion", "Occasion"], ["when", "Date and time"], ["venue", "Venue"]].map(([k, l]) => (
+              <label key={k} className={lbl}>{l}<input value={inv[k] || ""} onChange={e => setInv({ ...inv, [k]: e.target.value })} className={ic}/></label>))}
+            {[["programme", "Programme (one per line)", 4], ["appeal", "Donation appeal", 2], ["bank", "Bank details", 1], ["contact", "Contact", 1]].map(([k, l, n]) => (
+              <label key={k} className={lbl}>{l}<textarea rows={n} value={inv[k] || ""} onChange={e => setInv({ ...inv, [k]: e.target.value })} className={ic}/></label>))}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600">Pictures:</span>
+              {[0, 1].map(i => (
+                <span key={i} className="inline-flex items-center gap-1">
+                  <label className="text-xs bg-white border border-slate-200 hover:bg-slate-50 px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer">{(inv.pics || [])[i] ? "Change " : "Add "}picture {i + 1}
+                    <input type="file" accept="image/*" className="hidden" onChange={e => { setInvPic(i, e.target.files[0]); e.target.value = ""; }}/></label>
+                  {(inv.pics || [])[i] && <button onClick={() => { const pics = (inv.pics || []).slice(); pics[i] = ""; setInv({ ...inv, pics }); }} className="text-xs text-red-500">×</button>}
+                </span>))}
+              <span className="text-[11px] text-slate-400">No pictures: the main picture is used.</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => { setInv({ ...invFill(irow, itineraries, config, st), pics: inv.pics || [] }); showToast("Filled again from the Event Schedule"); }} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-lg font-semibold">↻ Fill again from data</button>
+              <button onClick={() => { saveInv(); showToast("Saved"); }} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-lg font-semibold">Save</button>
+            </div>
+          </div>
+          <div className="md:col-span-2 space-y-2">
+            <PosterPreview html={invPage} portrait/>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button onClick={downloadInv} className="text-sm bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg font-semibold">⬇ PDF</button>
+              <WaPdfButton make={makeInv} text={"🪔 " + (inv.name || "") + " invites everyone to celebrate " + (inv.occasion || "") + " — " + (inv.when || "")} showToast={showToast}/>
+            </div>
+          </div>
+        </div>
+        </div>}
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
         <button onClick={() => setSetOpen(!setOpen)} className="w-full flex items-center gap-2 p-4 text-left">
-          <span className="font-bold text-slate-800 text-sm flex-1">⚙️ Poster details — name, contacts, pictures, sections</span>
+          <span className="font-bold text-slate-800 text-sm flex-1">⚙️ Poster details — name, contacts, pictures, sections (all posters)</span>
           <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (setOpen ? "bg-slate-100 text-slate-600" : "bg-indigo-600 text-white")}>{setOpen ? "Hide ▲" : "Show ▼"}</span>
         </button>
         {setOpen && <div className="px-4 pb-4 space-y-3">
@@ -820,7 +959,7 @@ function MDPosters({ poster = {}, upPoster, config = {}, specials = [], sponsors
                 placeholder={{ city:"e.g. Milton Keynes, U.K.", email:"e.g. temple@example.com", phone:"e.g. 07…", website:"e.g. www.example.org", donate:"e.g. To Donate: <account name>, <bank> <sort code> / <account>" }[k] || ""} className={ic}/></label>))}
           </div>
           <div className="space-y-2">
-            {imgRow("deity", "Main picture (left panel)", posterAsset("deity.jpg"))}
+            {imgRow("deity", "Main picture (thank-you left panel; invitation default)", posterAsset("deity.jpg"))}
             {imgRow("qr", "QR code", posterAsset("qr.png"))}
             {imgRow("logo", "Sponsor logo (optional, bottom right)", "")}
           </div>
