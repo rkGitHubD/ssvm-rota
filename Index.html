@@ -576,7 +576,7 @@ function MDFeedback({ fb = FB_BLANK, upFb, showToast, specials = [] }) {
 //   sections: [{ id, heading, keys:"abhishek, alankar" | "*" | "", events?:bool, empty }],
 //   drafts:   { "YYYY-MM-DD": { headline, texts:{secId:text}, hide:{secId:bool} } } }
 // Pick a rota day or special occasion: sponsors (sponsorships + services paid on
-// Rota Sheets), the Prasadham provider and the day's events fill the sections.
+// Rota Reports), the Prasadham provider and the day's events fill the sections.
 // Everything can be edited, then made into an A4 landscape PDF to share on WhatsApp.
 const POSTER_SECTIONS = [
   { id:"abhi",  heading:"Abhishekam/Alankaram:", keys:"abhishek, alankar", empty:"Devotees" },
@@ -1493,7 +1493,7 @@ function App() {
   const volunteerTabs = isApproved
     ? ["Temple Schedule","Services","Book Pooja","My Requests","Feedback"]
     : ["Book Pooja","My Requests"];
-  const rotaTabs = ["Rota Calendar","Rota Sheet","Requests"];
+  const rotaTabs = ["Rota Calendar","Rota Report","Requests"];
   const SUB_TABS = {
     Admin:     ["Dashboard","Master Data","Settings"],
     Rota:      rotaTabs,
@@ -1677,7 +1677,7 @@ function App() {
         <div className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-2 flex gap-1.5 md:gap-0.5 py-2 md:py-0 md:pt-1 md:overflow-x-auto scrollbar-hide">
             {(SUB_TABS[topTab]||[]).map(s => {
-              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Sheet":"📋","Services":"🙏","Temple Schedule":"🕉️","Feedback":"⭐","Book Pooja":"🪔"};
+              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Report":"📋","Services":"🙏","Temple Schedule":"🕉️","Feedback":"⭐","Book Pooja":"🪔"};
               const badge = s==="Master Data" && pendingSwaps>0 ? pendingSwaps
                           : s==="Requests" && canManage && totalPendingRequests>0 ? totalPendingRequests
                           : s==="My Requests" && (newRequestsForMe+myPendingClarify)>0 ? (newRequestsForMe+myPendingClarify) : 0;
@@ -1716,7 +1716,7 @@ function App() {
         {subTab==="Feedback"        && <VolunteerFeedback fb={fbQuestions} specials={specials} itineraries={itineraries} showToast={showToast}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
         {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors} poster={poster} upPoster={upPoster} standingOrders={standingOrders} upStandingOrders={upStandingOrders}/>}
-        {subTab==="Rota Sheet"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
+        {subTab==="Rota Report"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
         {subTab==="Settings"     && <Settings config={config} upConfig={upConfig} showToast={showToast}
     allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors,poster,standingOrders}}/>}
       </main>
@@ -2551,12 +2551,12 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
     { n:pendingSwaps,    icon:"🔁", one:"swap request",                 many:"swap requests",                 go:()=>openMD("assignments") },
     { n:pendingBookings, icon:"🪔", one:"Pooja booking to answer",      many:"Pooja bookings to answer",      go:()=>openMD("bookings") },
     { n:toConfirm,       icon:"⏳", one:"week of Rota isn't confirmed yet", many:"weeks of Rota aren't confirmed yet", go:()=>setTab("Rota Calendar") },
-    { n:openSheets,      icon:"📋", one:"past Rota Sheet not closed",   many:"past Rota Sheets not closed",   go:()=>setTab("Rota Sheet") },
+    { n:openSheets,      icon:"📋", one:"past Rota Report not closed",   many:"past Rota Reports not closed",   go:()=>setTab("Rota Report") },
     { n:unsponsored,     icon:"🤝", one:"rota week without a sponsor", many:"rota weeks without a sponsor", go:()=>openMD("sponsorships") },
     { n:noPrasadham,     icon:"🍛", one:"out of " + next8.length + " weeks without Prasadham confirmation", many:"out of " + next8.length + " weeks without Prasadham confirmation", go:()=>openMD("prasadham") },
   ].filter(a => a.n > 0);
 
-  // ── Finance (closed Rota Sheets + hundi counts) ──
+  // ── Finance (closed Rota Reports + hundi counts) ──
   const inPeriod = d => { const s = ymdOf(d); return finPeriod === "month" ? s.slice(0,7) === todayStr.slice(0,7) : s.slice(0,4) === todayStr.slice(0,4); };
   const amt = (o, f="amount") => parseFloat((o||{})[f] || 0) || 0;
   const closed  = rotaSheets.filter(s => s.status === "closed" && inPeriod(s.date));
@@ -2584,7 +2584,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const active = members.filter(m => m.approved !== false && m.approved !== "rejected");
   const nLead = active.filter(m=>m.role==="primary").length, nSec = active.filter(m=>m.role==="secondary").length, nVol = active.filter(m=>m.role==="volunteer").length;
   const sheetsYear = rotaSheets.filter(s => ymdOf(s.date).slice(0,4) === String(yr));
-  // Every finished rota day of the rota year should have a closed Rota Sheet
+  // Every finished rota day of the rota year should have a closed Rota Report
   const doneDays = yearDays.filter(g => g.day < todayStr);
   // How the year's total is made up: Sundays + other (special) days − closed days
   const yearAll    = byDay(allSlots.filter(s => new Date(s.date).getFullYear() === config.year));
@@ -2643,7 +2643,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
           <Kpi label="Income" value={gbp0(income)} tone="green" onClick={()=>openMD("finance")}
             sub={"Archana " + gbp0(archana) + " · Donations " + gbp0(donate) + " · Hundi " + gbp0(hundiIn)}/>
           <Kpi label="Expenses" value={gbp0(expense)} tone={expense ? "red" : "slate"} onClick={()=>openMD("finance")}
-            sub={closed.length + " closed sheet" + (closed.length===1?"":"s")}/>
+            sub={closed.length + " closed report" + (closed.length===1?"":"s")}/>
           <Kpi label="Net" value={gbp0(income - expense)} tone={income - expense < 0 ? "red" : "indigo"} onClick={()=>openMD("finance")}
             sub="Income less expenses"/>
           <Kpi label="Cash in hand" value={gbp0(cash)} onClick={()=>openMD("cash")} sub="From the last count"/>
@@ -2660,7 +2660,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
               <span className="block">{(yearDays.length - doneDays.length) + " still to come" + (yearMissingAhead ? " · " + yearMissingAhead + " without a Rota Lead" : "")}</span>
               {yOther.length > 0 && <span className="block mt-1 text-[10px] leading-snug text-slate-400">Other days: {yOther.map(dayName).join(" · ")}</span>}
             </>}/>
-          <Kpi label={"Rota Sheets closed · " + config.year} value={sheetsDone + " / " + doneDays.length} onClick={()=>setTab("Rota Sheet")}
+          <Kpi label={"Rota Reports closed · " + config.year} value={sheetsDone + " / " + doneDays.length} onClick={()=>setTab("Rota Report")}
             tone={sheetsDone === doneDays.length ? "green" : "amber"} bar={doneDays.length ? sheetsDone / doneDays.length : 0}
             sub={sheetsDone + " out of " + doneDays.length + " finished rota days" + (openSheets ? " · " + openSheets + " still open" : "")}/>
           <Kpi label="Rota confirmation · next 3 months" value={(upDays.length - toConfirm) + " / " + upDays.length}
@@ -5352,7 +5352,7 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
 
 // ─── Prasadham plan: who brings prasadham on the next 6–8 rota days ──────────
 // Stored on the rota day itself (rotas[key].prasadhamId), so it shows on the Rota Calendar,
-// Dashboard and that day's Rota Sheet. A special occasion on a Sunday shares the Sunday's row.
+// Dashboard and that day's Rota Report. A special occasion on a Sunday shares the Sunday's row.
 const localDay = d => { const x = new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); };
 function rotaDayRows(fromYear, toYear, specials = []) {
   let weeks = [];
@@ -5422,7 +5422,7 @@ function PrasadhamPlan({ prasadham = [], rotas = {}, upRotas, specials = [], sho
         <div className="flex-1 min-w-[12rem]">
           <h3 className="font-bold text-slate-800"><span onClick={()=>setOpen(!open)} className="cursor-pointer">🍛 Prasadham plan</span> — next
             <select value={n} onChange={e=>setN(parseInt(e.target.value))} className="mx-1.5 border border-slate-200 rounded-lg px-1.5 py-0.5 text-sm bg-white">{[6,7,8].map(x => <option key={x} value={x}>{x}</option>)}</select>weeks</h3>
-          <p className="text-xs text-slate-400 mt-0.5">{filled} of {slots.length} filled. Each provider shows on that day's Rota Calendar, Dashboard and Rota Sheet.</p>
+          <p className="text-xs text-slate-400 mt-0.5">{filled} of {slots.length} filled. Each provider shows on that day's Rota Calendar, Dashboard and Rota Report.</p>
         </div>
         {open && <button onClick={fill} className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-bold">✨ Fill empty weeks</button>}
         {open && <button onClick={share} title="Share on WhatsApp" className="bg-[#25D366] hover:bg-[#1ebe57] text-white px-3 py-2 rounded-xl text-xs font-bold">Share list</button>}
@@ -5504,7 +5504,7 @@ function MDPrasadham({ prasadham, upPrasadham, showToast, rotas = {}, upRotas, s
               <div className="flex flex-wrap gap-1">{up.map(function(r){ return (
                 <span key={r.day} className="inline-flex items-center gap-1 bg-white border border-amber-200 text-amber-800 text-xs px-2 py-0.5 rounded-full">{shortSun(r.day)}
                   <button onClick={function(){ setWeeks([r], ""); }} title="Take them off this day" className="font-bold text-amber-400 hover:text-red-600">×</button></span>); })}</div>); })()}
-            <p className="text-xs text-slate-400">Optional. Every Sunday in between is set to this provider and shows on the Rota Calendar and that day's Rota Sheet.</p>
+            <p className="text-xs text-slate-400">Optional. Every Sunday in between is set to this provider and shows on the Rota Calendar and that day's Rota Report.</p>
           </div>
           <button onClick={save} className="w-full bg-indigo-600 text-white rounded-lg py-2.5 text-sm font-bold hover:bg-indigo-700">{editId?"Save Changes":"Add Provider"}</button>
         </div>
@@ -5677,7 +5677,7 @@ function MDCashInHand({ cashInHand, upCashInHand, rotaSheets, showToast }) {
 
   const currentTotal = denomTotal(cashInHand);
 
-  // Build history from closed rota sheets that have denomClose
+  // Build history from closed rota reports that have denomClose
   const history = (rotaSheets||[])
     .filter(s => s.status === "closed" && s.denomClose)
     .sort((a,b) => new Date(b.date) - new Date(a.date));
@@ -5687,7 +5687,7 @@ function MDCashInHand({ cashInHand, upCashInHand, rotaSheets, showToast }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h3 className="text-lg font-bold text-slate-800">💷 Cash in Hand</h3>
-          <p className="text-sm text-slate-500 mt-0.5">Updated automatically on each Rota Sheet closure. Amend manually if needed.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Updated automatically on each Rota Report closure. Amend manually if needed.</p>
         </div>
       </div>
 
@@ -5756,7 +5756,7 @@ function MDCashInHand({ cashInHand, upCashInHand, rotaSheets, showToast }) {
         </div>
       )}
       {history.length === 0 && (
-        <p className="text-xs text-slate-400 text-center py-4">No closure history yet — close a Rota Sheet to begin tracking</p>
+        <p className="text-xs text-slate-400 text-center py-4">No closure history yet — close a Rota Report to begin tracking</p>
       )}
     </div>
   );
@@ -5788,7 +5788,7 @@ function MDServices({ sevas, upServices, showToast }) {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-bold text-slate-800">🙏 Services</h3>
-          <p className="text-sm text-slate-500 mt-0.5">Services with pooja details and donation amounts. Appear as bookable options on each Rota Sheet. <b>Budget</b>: which line of the yearly budget a service's Rota Sheet donations count towards.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Services with pooja details and donation amounts. Appear as bookable options on each Rota Report. <b>Budget</b>: which line of the yearly budget a service's Rota Report donations count towards.</p>
         </div>
         <button onClick={() => { setShowForm(true); setNewRow(blank()); }}
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm">＋ Add Service</button>
@@ -5805,7 +5805,7 @@ function MDServices({ sevas, upServices, showToast }) {
             <div><label className="text-xs font-semibold text-slate-600 block mb-1">Pooja Details</label>
               <input value={newRow.items} onChange={e=>setNewRow(p=>({...p,items:e.target.value}))} placeholder="Flowers, Camphor, Milk…" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/></div>
           </div>
-          <label className="text-xs font-semibold text-slate-600 flex items-center gap-2">Budget line for Rota Sheet donations
+          <label className="text-xs font-semibold text-slate-600 flex items-center gap-2">Budget line for Rota Report donations
             <select value={newRow.budgetCat} onChange={e=>setNewRow(p=>({...p,budgetCat:e.target.value}))} className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white">
                     {BUDGET_LINE_KINDS.map(k => <option key={k.cat} value={k.cat}>{k.cat}</option>)}<option value="">Not counted</option></select></label>
           <div className="flex gap-2 justify-end">
@@ -5874,7 +5874,7 @@ const FREQ_OPTIONS = ["one-off","weekly","monthly","quarterly","custom (weeks)"]
 // ─── Sponsorships ────────────────────────────────────────────────────────────
 // Data (unchanged): sponsorships = [{ id, name, notes, serviceId?, donations:[{ id, donor, contact, amount,
 //   frequency, rotaDates[], startDate, endDate, customWeeks, notes }] }]. Each "area" is an item people
-// sponsor (Milk, Flowers, a service…); rotaDates are the days the sponsor shows on the Rota Sheet.
+// sponsor (Milk, Flowers, a service…); rotaDates are the days the sponsor shows on the Rota Report.
 const SPONSOR_ITEM_IDEAS = ["Milk","Pooja items","Flowers","Fruits","Coconuts","Prasadham","Oil / ghee"];
 // The days a sponsorship covers, from its frequency, start/end and number of weeks
 function sponsorDates(d) {
@@ -6072,7 +6072,7 @@ function DonorBook({ donors = [], upDonors, sponsorships = [], upSponsorships, s
       <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 p-4 text-left flex-wrap">
         <span className="flex-1 min-w-[12rem]">
           <span className="font-bold text-slate-800">📇 Donors and Sankalpam details</span>
-          <span className="block text-xs text-slate-500">{mainList.length} sponsoring with Sankalpam details — used on the dashboard, WhatsApp message and Rota Sheet</span>
+          <span className="block text-xs text-slate-500">{mainList.length} sponsoring with Sankalpam details — used on the dashboard, WhatsApp message and Rota Report</span>
         </span>
         <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (open ? "bg-slate-100 text-slate-600" : "bg-indigo-50 text-indigo-700 border border-indigo-200")}>{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
@@ -6373,7 +6373,7 @@ function MDInventory({ inventory, upInventory, showToast }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h3 className="text-lg font-bold text-slate-800">📦 Inventory</h3>
-          <p className="text-sm text-slate-500 mt-0.5">Track consumable and non-consumable items with quantities and units. Low-stock warnings appear on Rota Sheets.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Track consumable and non-consumable items with quantities and units. Low-stock warnings appear on Rota Reports.</p>
         </div>
         <button onClick={()=>{setShowForm(true);setNewRow(blank());}}
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm">＋ Add Item</button>
@@ -6623,11 +6623,11 @@ const lineCost = l => (parseFloat(l.qty) || 0) * (parseFloat(l.rate) || 0);
 const budgetCost = b => (b.lines || []).reduce((t, l) => t + lineCost(l), 0);
 const gbp2 = n => gbp0(n);
 const budgetLabel = b => b.name.includes(String(b.year)) ? b.name : b.name + " " + b.year;
-// Budget category a service's Rota Sheet donations count towards ("" = not counted)
+// Budget category a service's Rota Report donations count towards ("" = not counted)
 const SERVICE_BUDGET_DEFAULT = "Running expenses";
 const serviceBudgetCat = sv => sv && sv.budgetCat !== undefined ? sv.budgetCat : SERVICE_BUDGET_DEFAULT;
 // Everything that counts towards each budget: sponsorships linked to it (whole budget
-// or one line), and service donations on closed Rota Sheets (yearly budget of that
+// or one line), and service donations on closed Rota Reports (yearly budget of that
 // year, the first line of the service's category). by[budgetId] = { total, rows, lines:{lineId: £} }
 function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas = [], standingOrders = []) {
   const by = {};
@@ -6648,7 +6648,7 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
     const yr = parseInt(String(localDay(new Date(sh.date))).slice(0, 4));
     const b = budgets.find(x => x.kind === "yearly" && x.year === yr); if (!b) return;
     const line = (b.lines || []).find(l => l.cat === cat);
-    put(b.id, line ? line.id : "", { donor:dn.name || "—", item:dn.purpose || "Service", amount:amt, source:"Rota Sheet", first: dn.date || localDay(new Date(sh.date)) });
+    put(b.id, line ? line.id : "", { donor:dn.name || "—", item:dn.purpose || "Service", amount:amt, source:"Rota Report", first: dn.date || localDay(new Date(sh.date)) });
   }));
   // Standing orders: each month gone by (this month included) counts for that year
   const nowYm = localDay(new Date()).slice(0, 7);
@@ -6744,12 +6744,12 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const list = budgets.filter(b => b.year === year).sort((a, b) => a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1);
   const cost = list.reduce((t, b) => t + budgetCost(b), 0);
   const got = list.reduce((t, b) => t + ((funding[b.id] || {}).total || 0), 0);
-  // Other money in this year (closed Rota Sheets and hundi counts), for context
+  // Other money in this year (closed Rota Reports and hundi counts), for context
   const yearOf = d => String(d || "").slice(0, 4) === String(year);
   const otherIncome = rotaSheets.filter(s => s.status === "closed" && yearOf(new Date(s.date).toISOString()))
     .reduce((t, s) => t + parseFloat((s.archanaTickets || {}).amount || 0) + parseFloat((s.donationBook || {}).amount || 0) + parseFloat((s.hundi || {}).amount || 0), 0)
     + hundi.filter(h => yearOf(h.date)).reduce((t, h) => t + parseFloat(h.amount || 0), 0)
-    - list.reduce((t, b) => t + ((funding[b.id] || {}).rows || []).filter(r => r.source === "Rota Sheet").reduce((x, r) => x + r.amount, 0), 0);
+    - list.reduce((t, b) => t + ((funding[b.id] || {}).rows || []).filter(r => r.source === "Rota Report").reduce((x, r) => x + r.amount, 0), 0);
 
   const save = b => {
     upBudgets(b.id ? budgets.map(x => x.id === b.id ? b : x) : [...budgets, { ...b, id:uid() }]);
@@ -6775,7 +6775,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
     if (!printTableReport({ title:"Budget " + year, config, fileTitle:"Budget " + year,
       head:[["Budget / item", 52], ["Type", 12], ["Quantity", 12, "r"], ["Rate", 11, "r"], ["£", 13, "r"]], rows,
       stats:[["Budgeted", gbp2(cost)], ["Received", gbp2(got)], ["Difference", "<span class='" + (got >= cost ? "over" : "short") + "'>" + gapText(cost, got) + "</span>"], ["Other income " + year + " so far", gbp2(otherIncome)]],
-      note:"Received = sponsorship money linked to each budget, plus service donations on closed Rota Sheets (yearly budget). Other income (the rest of the Rota Sheets and hundi) is shown for reference and is not counted against the budgets." })) showToast("Allow pop-ups to print","error");
+      note:"Received = sponsorship money linked to each budget, plus service donations on closed Rota Reports (yearly budget). Other income (the rest of the Rota Reports and hundi) is shown for reference and is not counted against the budgets." })) showToast("Allow pop-ups to print","error");
   };
   // Copy this year's budgets to the next year, rates up by `pct` %
   const [copyOpen, setCopyOpen] = useState(false);
@@ -6804,7 +6804,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex-1 min-w-[12rem]">
           <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📒 Budgets</h3>
-          <p className="text-xs text-slate-400 mt-0.5">A yearly budget for the temple and one for each festival. Sponsorships can count towards a budget or one of its lines; service donations on closed Rota Sheets count towards the yearly budget (line set per service in Services).</p>
+          <p className="text-xs text-slate-400 mt-0.5">A yearly budget for the temple and one for each festival. Sponsorships can count towards a budget or one of its lines; service donations on closed Rota Reports count towards the yearly budget (line set per service in Services).</p>
         </div>
         <select value={year} onChange={e=>{ setYear(parseInt(e.target.value)); setOpen(null); }} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
         {list.length > 0 && <button onClick={pdf} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-xl font-bold">🖨 PDF</button>}
@@ -6834,7 +6834,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">Budgeted {year}</div><div className="text-lg font-black text-slate-800">{gbp2(cost)}</div></div>
           <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">Received</div><div className="text-lg font-black text-indigo-700">{gbp2(got)}</div></div>
           <div className={"rounded-xl p-3 " + (got >= cost ? "bg-emerald-50" : "bg-red-50")}><div className="text-xs text-slate-500">Difference</div><div className={"text-lg font-black " + (got >= cost ? "text-emerald-700" : "text-red-700")}>{gapText(cost, got)}</div></div>
-          <div className="bg-slate-50 rounded-xl p-3" title="Closed Rota Sheets and hundi counts — not counted against the budgets"><div className="text-xs text-slate-500">Other income so far</div><div className="text-lg font-black text-slate-600">{gbp2(otherIncome)}</div></div>
+          <div className="bg-slate-50 rounded-xl p-3" title="Closed Rota Reports and hundi counts — not counted against the budgets"><div className="text-xs text-slate-500">Other income so far</div><div className="text-lg font-black text-slate-600">{gbp2(otherIncome)}</div></div>
         </div>
         {list.some(b => b.kind === "yearly") && (
           <div className="flex items-center gap-2 flex-wrap">
@@ -6875,9 +6875,9 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
                         {(() => { const wh = fd.rows.filter(r => !r.lineId).reduce((t, r) => t + r.amount, 0);
                           return wh > 0 ? <tr className="text-slate-500"><td className="py-1 italic" colSpan={b.kind === "yearly" && per !== "year" ? 4 : 3}>Towards the whole budget</td><td className="text-right font-semibold">{gbp2(wh)}</td></tr> : null; })()}</tbody></table>
                     <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Received from</th><th className="text-left">For</th><th className="text-right">£</th></tr></thead>
-                      <tbody>{fd.rows.length === 0 ? <tr><td colSpan="3" className="py-1 text-slate-400">Nothing yet — link sponsorships from Temple Admin → Sponsorships; service donations on closed Rota Sheets count towards the yearly budget.</td></tr>
+                      <tbody>{fd.rows.length === 0 ? <tr><td colSpan="3" className="py-1 text-slate-400">Nothing yet — link sponsorships from Temple Admin → Sponsorships; service donations on closed Rota Reports count towards the yearly budget.</td></tr>
                         : fd.rows.map((r, i) => { const l = (b.lines || []).find(x => x.id === r.lineId);
-                          return <tr key={i} className="border-b border-slate-50 align-top"><td className="py-1">{r.donor}<div className="text-[10px] text-slate-400">{r.source}{r.source === "Rota Sheet" && r.first ? " · " + shortDay(r.first) : ""}</div></td>
+                          return <tr key={i} className="border-b border-slate-50 align-top"><td className="py-1">{r.donor}<div className="text-[10px] text-slate-400">{r.source}{r.source === "Rota Report" && r.first ? " · " + shortDay(r.first) : ""}</div></td>
                             <td>{r.item}<div className="text-[10px] text-indigo-600">→ {l ? lineName(l) : "Whole budget"}</div></td><td className="text-right font-semibold">{gbp2(r.amount)}</td></tr>; })}</tbody></table>
                     {b.notes && <p className="text-xs text-slate-500 md:col-span-2">{b.notes}</p>}
                   </div>
@@ -6892,12 +6892,12 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
 }
 
 // ── MD: Finance ───────────────────────────────────────────────────────────────
-// Gift Aid report: every donation flagged for Gift Aid — taken on closed Rota Sheets, and
+// Gift Aid report: every donation flagged for Gift Aid — taken on closed Rota Reports, and
 // pledged through accepted Book Pooja requests (whose payment the admin should check) —
 // with a CSV in HMRC's schedule columns for the claim
 function GiftAidPanel({ sheets, bookings=[] }) {
   const [withBookings, setWithBookings] = useState(false);
-  const all = sheets.flatMap(sh => ((sh.donationBook||{}).donors||[]).filter(d => d.giftAid).map(d => ({ ...d, sheetDate: sh.date, source:"Rota Sheet " + (d.no||"") })))
+  const all = sheets.flatMap(sh => ((sh.donationBook||{}).donors||[]).filter(d => d.giftAid).map(d => ({ ...d, sheetDate: sh.date, source:"Rota Report " + (d.no||"") })))
     .concat(bookings.filter(o => o.giftAid && o.status === "accepted" && parseFloat(o.amount) > 0)
       .map(o => ({ name:o.name, gaHouse:o.gaHouse, gaPostcode:o.gaPostcode, amount:o.amount, sheetDate:o.date, source:"Book Pooja", booking:true })))
     .sort((a, b) => (a.sheetDate||"").localeCompare(b.sheetDate||""));
@@ -7065,8 +7065,8 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
       {hundiPanel}
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
         <div className="text-5xl mb-3">📊</div>
-        <p className="font-semibold text-slate-500">No closed rota sheets yet</p>
-        <p className="text-sm text-slate-400 mt-1">Financial data appears once sheets are closed</p>
+        <p className="font-semibold text-slate-500">No closed rota reports yet</p>
+        <p className="text-sm text-slate-400 mt-1">Financial data appears once Rota Reports are closed</p>
       </div>
     </div>
   );
@@ -7078,8 +7078,8 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
       {/* Month filter */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
         <div>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">💷 Rota Sheet income</h3>
-          <p className="text-xs text-slate-400 mt-0.5">From closed Rota Sheets and hundi counts. Pick a month to see only that month in everything below.</p>
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">💷 Rota Report income</h3>
+          <p className="text-xs text-slate-400 mt-0.5">From closed Rota Reports and hundi counts. Pick a month to see only that month in everything below.</p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <span className="text-xs font-semibold text-slate-500 mr-1">Show month:</span>
@@ -8116,7 +8116,7 @@ async function rotaSchedulePdf(year, opts) {
   } finally { frame.remove(); }
 }
 
-// One Rota Sheet as a one-page A4 PDF file
+// One Rota Report as a one-page A4 PDF file
 async function rotaSheetPdf(sheet, opts) {
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
@@ -8133,7 +8133,7 @@ async function rotaSheetPdf(sheet, opts) {
     let w = 190, h = canvas.height * w / canvas.width;
     if (h > 277) { w = w * 277 / h; h = 277; }                     // fit one page
     pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", (210 - w) / 2, 10, w, h);
-    return new File([pdf.output("blob")], "Rota Sheet " + (sheet.date || "") + ".pdf", { type: "application/pdf" });
+    return new File([pdf.output("blob")], "Rota Report " + (sheet.date || "") + ".pdf", { type: "application/pdf" });
   } finally { frame.remove(); }
 }
 
@@ -8168,7 +8168,7 @@ function WaPdfButton({ make, text, showToast, small = false }) {
     </button>
   );
 }
-const sheetWaText = (sh, config) => (config.fullName || config.orgName || "") + " — Rota Sheet " +
+const sheetWaText = (sh, config) => (config.fullName || config.orgName || "") + " — Rota Report " +
   (sh.date ? new Date(sh.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) : "");
 
 // ─── Generate a year's rota ──────────────────────────────────────────────────
@@ -8627,7 +8627,7 @@ function MDRegisters({ registers, upRegs, regEntries, members, showToast }) {
           <button onClick={save} className="w-full bg-indigo-600 text-white rounded-lg py-2.5 text-sm font-bold hover:bg-indigo-700">{editId?"Save Changes":"Add Register"}</button>
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700">
             <strong className="block mb-1">ℹ️ Numbering</strong>
-            Numbers are globally sequential and never reset. Register definitions set up the prefix and pricing used on Rota Sheets.
+            Numbers are globally sequential and never reset. Register definitions set up the prefix and pricing used on Rota Reports.
           </div>
         </div>
       </div>
@@ -8697,7 +8697,7 @@ function MDRegisters({ registers, upRegs, regEntries, members, showToast }) {
 }
 
 
-// ─── Rota Sheet ──────────────────────────────────────────────────────────────
+// ─── Rota Report ──────────────────────────────────────────────────────────────
 const DENOMS = [
   {label:"£50",  val:50,   pence:false},
   {label:"£20",  val:20,   pence:false},
@@ -8713,7 +8713,7 @@ const DENOMS = [
 
 const CHECKLIST = ["Bins Cleared","Lights Off","Alarm Set","Door Locked","Keys in Locker"];
 
-// ─── Rota Sheet printout: one A4 page, scaled down to fit when the day is busy ──
+// ─── Rota Report printout: one A4 page, scaled down to fit when the day is busy ──
 function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], htmlOnly = false } = {}) {
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
   const gbp = v => "£" + parseFloat(v || 0).toFixed(2);
@@ -8752,7 +8752,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   const split = list => ["cash", "sumup", "online"].map(k => pay(k) + " " + gbp(list.filter(d => d.pay === k).reduce((t, d) => t + parseFloat(d.amount || 0), 0))).join(" · ");
   const sig = s.signature ? "<img src='" + s.signature + "' style='height:34px'/>" : s.rotaLeadSig ? "<div style='font-size:13px;font-style:italic;padding-top:10px'>" + esc(s.rotaLeadSig) + "</div>" : "";
 
-  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><title>Rota Sheet " + esc(s.date) + "</title><style>"
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><title>Rota Report " + esc(s.date) + "</title><style>"
     + "@page{size:A4;margin:10mm}*{box-sizing:border-box;margin:0;padding:0}"
     + ".page{width:718px;padding:4px 6px 8px}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;line-height:1.35;color:#1e293b;background:#fff}"
     + ".hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #3730a3;padding-bottom:8px;margin-bottom:10px}"
@@ -8773,7 +8773,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   // Header
   h += "<div class='hd'>" + (config.logo ? "<img src='" + config.logo + "'/>" : "")
     + "<div><div class='org'>" + esc(config.fullName || config.orgName || "") + "</div>"
-    + "<div class='sub'>" + (orgContact(config) ? esc(orgContact(config)) + "<br/>" : "") + (config.charityNo ? "Registered Charity No. " + esc(config.charityNo) + " · " : "") + "Rota Sheet · "
+    + "<div class='sub'>" + (orgContact(config) ? esc(orgContact(config)) + "<br/>" : "") + (config.charityNo ? "Registered Charity No. " + esc(config.charityNo) + " · " : "") + "Rota Report · "
     + new Date(s.date).toLocaleDateString("en-GB", { weekday:"long", day:"numeric", month:"long", year:"numeric" }) + "</div></div>"
     + "<div class='badge'><span style='" + (closed ? "background:#dcfce7;color:#166534" : "background:#fef3c7;color:#92400e") + "'>" + (closed ? "CLOSED" : "OPEN — DRAFT") + "</span>"
     + "<div class='sub' style='margin-top:2px'>Open " + dash(s.openingTime) + " · Close " + dash(s.closingTime) + "</div></div></div>";
@@ -9017,7 +9017,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
     upRotaSheets([...rotaSheets, s]);
     setEditId(s.id);
     setView("edit");
-    showToast("New Rota Sheet created");
+    showToast("New Rota Report created");
   };
 
   const openEdit = id => { setEditId(id); setView("edit"); };
@@ -9042,22 +9042,22 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
       <div className="space-y-4 fade-in">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">📄 Rota Sheets</h2>
+            <h2 className="text-xl font-bold text-slate-800">📄 Rota Reports</h2>
             <p className="text-sm text-slate-500 mt-0.5">{config.orgName}</p>
           </div>
           <button onClick={openNew}
             className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-700 shadow-sm flex items-center gap-2">
-            ＋ New Rota Sheet
+            ＋ New Rota Report
           </button>
         </div>
 
         {sorted.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center text-slate-400 shadow-sm">
             <div className="text-6xl mb-4">📋</div>
-            <p className="font-semibold text-lg">No rota sheets yet</p>
-            <p className="text-sm mt-1 mb-5">Click "New Rota Sheet" to create the first one</p>
+            <p className="font-semibold text-lg">No rota reports yet</p>
+            <p className="text-sm mt-1 mb-5">Click "New Rota Report" to create the first one</p>
             <button onClick={openNew} className="bg-indigo-600 text-white px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-700">
-              ＋ New Rota Sheet
+              ＋ New Rota Report
             </button>
           </div>
         ) : (
@@ -9093,7 +9093,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
                   )}
                   {s.status==="closed" && <WaPdfButton small showToast={showToast} text={sheetWaText(s, config)} make={()=>rotaSheetPdf(s, { config, rotaSheets, sponsorships })}/>}
                   {(isAdmin || (currentUser && currentUser.memberId && s.createdById === currentUser.memberId || s.rotaLead === currentUser.name)) && (
-                    <button onClick={e=>{e.stopPropagation();if(confirm("Delete this sheet?"))upRotaSheets(rotaSheets.filter(x=>x.id!==s.id));}}
+                    <button onClick={e=>{e.stopPropagation();if(confirm("Delete this report?"))upRotaSheets(rotaSheets.filter(x=>x.id!==s.id));}}
                       className="text-xs bg-red-50 border border-red-200 text-red-400 px-2.5 py-1.5 rounded-lg hover:bg-red-100 font-medium">Delete</button>
                   )}
                 </div>
@@ -9106,7 +9106,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
   }
 
   // ── Edit / Form view ──
-  if (!currentSheet) return <div className="text-slate-400 p-8 text-center">Sheet not found.</div>;
+  if (!currentSheet) return <div className="text-slate-400 p-8 text-center">Report not found.</div>;
   // Rota Leads always get the mobile sheet; admins get it on a phone unless they ask for the full form
   if (!isAdmin || (isPhone && !adminFullForm)) return <RotaSheetMobile orgName={(config||{}).fullName||(config||{}).orgName||""} sevas={sevas||[]} sheet={currentSheet} upSheet={upSheet} onBack={backToList} archanaiReg={archanaiReg} donationReg={donationReg} expenseReg={expenseReg} upRegs={upRegs} registers={registers} showToast={showToast} cashInHand={cashInHand||{}} upCashInHand={upCashInHand} isAdmin={isAdmin}
     onFullForm={isAdmin ? () => setAdminFullForm(true) : null}/>;
@@ -9127,8 +9127,8 @@ function useIsPhone() {
   return isPhone;
 }
 
-// ── Mobile Rota Sheet (Rota Lead / Secondary) ─────────────────────────────────
-// ─── Rota Sheet orders ───────────────────────────────────────────────────────
+// ── Mobile Rota Report (Rota Lead / Secondary) ─────────────────────────────────
+// ─── Rota Report orders ───────────────────────────────────────────────────────
 // Money is taken one order at a time: choose Cash / Card / Online, add tickets or
 // entries, then "Payment taken". orderPay/orderCount describe the open order;
 // its payment type can't change once something has been added to it.
@@ -9154,12 +9154,12 @@ const nextRegNum = (r, prefix, count) => fmtRegNum(prefix, ((r||{}).firstNum || 
 const addDonation = (db, no, sheetDate) => addDonor(db, no)
   .map((p, i, all) => i === all.length-1 ? { ...p, purpose: db.orderServiceName || "General", serviceId: db.orderServiceId || "", date: db.orderDate || sheetDate,
     ...(db.orderGiftAid && !db.orderServiceId ? { giftAid: true, gaHouse: (db.orderGaHouse||"").trim(), gaPostcode: (db.orderGaPostcode||"").trim().toUpperCase() } : {}) } : p);
-// Donors who paid for a service to be done on `date`, from every Rota Sheet's donation book
+// Donors who paid for a service to be done on `date`, from every Rota Report's donation book
 const servicePaidOn = (sheets, date) => (sheets||[]).flatMap(sh => (sh.donationBook||{}).donors||[])
   .filter(d => d.serviceId && d.date === date)
   .map(d => ({ id: d.no+d.at, donor: d.name, area: d.purpose+" · service paid", gothram: d.gothram||"", nakshatram: d.nakshatram||"" }));
 // Everyone sponsoring `date` ("YYYY-MM-DD"): sponsorships (Pooja bookings included) and services
-// paid on Rota Sheets. One row per person and item; gothram/nakshatram from whichever has them.
+// paid on Rota Reports. One row per person and item; gothram/nakshatram from whichever has them.
 const sponsorsOn = (date, sponsorships, sheets) => {
   const out = [], byKey = {};
   const keyOf = x => (x.donor||"").trim().toLowerCase() + "|" + (x.area||"").replace(/ · service paid$/, "").trim().toLowerCase();
@@ -9239,7 +9239,7 @@ const addDonor = (db, no) => [...(db.donors||[]), { no, name:(db.orderName||"").
   amount:parseFloat(db.perAmount||0).toFixed(2), pay:db.orderPay, at:new Date().toISOString() }];
 const dropDonor = (db, no) => (db.donors||[]).filter(d => d.no !== no);
 
-// ── Rota Sheet (phone): payment type selector ─────────────────────────────────────────────────
+// ── Rota Report (phone): payment type selector ─────────────────────────────────────────────────
 var PAY = ["cash","sumup","online"];
 var PAY_ICON = {cash:"💵", sumup:"📱", online:"🌐"};
 
@@ -9379,7 +9379,7 @@ function SheetRegCard(props) {
         <span>Today so far: <b>{count}</b></span>
         {props.onReset && !isClosed && (count > 0 || parseFloat(total) > 0) && (
           <span className="ml-auto"><TypedConfirm word="RESET" label="Reset…" onConfirm={props.onReset}
-            warning={"Removes every "+label.toLowerCase()+" entry on this sheet and sets the total back to £0. Use only to clear mistakes."}
+            warning={"Removes every "+label.toLowerCase()+" entry on this report and sets the total back to £0. Use only to clear mistakes."}
             className="text-xs text-red-500 underline"/></span>
         )}
       </div>
@@ -9551,7 +9551,7 @@ function RotaSheetMobile({ sheet, upSheet, onBack, archanaiReg, donationReg, exp
       if (isExp&&expEnd)   return {...r,latestNum:parseInt(expEnd.replace(/\D/g,""))||r.latestNum};
       return r;
     }));
-    showToast("Sheet closed · Closing balance £"+cb);
+    showToast("Report closed · Closing balance £"+cb);
   };
 
   var at  = s.archanaTickets||{};
@@ -9777,25 +9777,25 @@ function RotaSheetMobile({ sheet, upSheet, onBack, archanaiReg, donationReg, exp
             <input type="time" value={s.closingTime||""} onChange={function(e){up({closingTime:e.target.value});}} disabled={isClosed}
               className="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-base bg-white disabled:bg-slate-100"/></label>
         </div>
-        {!isClosed && !s.closingTime && <p className="text-xs text-amber-700 mt-2">Enter the time the temple closed before closing the sheet — otherwise the time you close the sheet is used.</p>}
+        {!isClosed && !s.closingTime && <p className="text-xs text-amber-700 mt-2">Enter the time the temple closed before closing the report — otherwise the time you close the report is used.</p>}
       </div>
 
       {/* Close button */}
       {!isClosed && (
         <button onClick={closeSheet}
           className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl py-4 font-black text-lg shadow-lg active:scale-95 transition-transform">
-          🔒 Close Sheet
+          🔒 Close Report
         </button>
       )}
       {isClosed && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center">
           <div className="text-2xl mb-1">✅</div>
-          <div className="font-bold text-emerald-800">Sheet Closed</div>
+          <div className="font-bold text-emerald-800">Report Closed</div>
           <div className="text-sm text-emerald-600">Closing Balance: £{s.closingBalance}</div>
           {s.closingTime && <div className="text-xs text-emerald-700 mt-0.5">Temple closed at {s.closingTime}</div>}
           {(isAdmin || localDay(new Date()) === String(s.date || "").slice(0, 10)) && (
-            <button onClick={function(){ up({ status: "open" }); showToast("Sheet reopened — close it again when done"); }}
-              className="mt-3 w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-3 font-bold text-base active:scale-95 transition-transform">↩ Reopen Sheet</button>)}
+            <button onClick={function(){ up({ status: "open" }); showToast("Report reopened — close it again when done"); }}
+              className="mt-3 w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-3 font-bold text-base active:scale-95 transition-transform">↩ Reopen Report</button>)}
         </div>
       )}
     </div>
@@ -9824,7 +9824,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
   const archDayPrice = () => (s.archanaTickets?.dayType === "special") ? 5.00 : 3.00;
 
   const issueArchana = () => {
-    if (s.status === "closed") return showToast("Sheet is closed", "error");
+    if (s.status === "closed") return showToast("Report is closed", "error");
     const reg = archanaiReg;
     if (!reg) return showToast("No Archanai register configured", "error");
     const at       = s.archanaTickets;
@@ -9848,7 +9848,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
   };
 
   const undoArchana = () => {
-    if (s.status === "closed") return showToast("Sheet is closed", "error");
+    if (s.status === "closed") return showToast("Report is closed", "error");
     const at = s.archanaTickets;
     if (!(at.orderCount > 0)) return showToast("Only tickets in the current order can be taken off", "error");
     const reg      = archanaiReg;
@@ -10039,11 +10039,11 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
     const msgs = [];
     if (!cashTally) msgs.push("Cash: £" + Math.abs(counted-expected).toFixed(2) + (counted>expected?" over":" short"));
     showToast(msgs.length === 0
-      ? "Rota Sheet closed ✓ — All tallies matched!"
-      : "Sheet closed ⚠️ — " + msgs.join(" · "));
+      ? "Rota Report closed ✓ — All tallies matched!"
+      : "Report closed ⚠️ — " + msgs.join(" · "));
   };
 
-  const reopenSheet = () => { up({ status: "open" }); showToast("Sheet reopened"); };
+  const reopenSheet = () => { up({ status: "open" }); showToast("Report reopened"); };
 
   const inp = (val, onChange, extra="") =>
     <input value={val||""} onChange={e=>onChange(e.target.value)} disabled={isClosed}
@@ -10058,7 +10058,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
       {/* Toolbar */}
       <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
         <button onClick={onBack} className="text-sm text-indigo-600 hover:underline font-medium flex items-center gap-1">
-          ← All Rota Sheets
+          ← All Rota Reports
         </button>
         <div className="flex gap-2 items-center flex-wrap justify-end">
           {onPhoneView && <button onClick={onPhoneView} className="text-sm text-indigo-600 hover:underline font-medium">📱 Phone view</button>}
@@ -10067,7 +10067,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
           <WaPdfButton showToast={showToast} text={sheetWaText(s, config)} make={()=>rotaSheetPdf(s, { config, rotaSheets, sponsorships })}/>
           {!isClosed
             ? <button onClick={closeSheet} className="bg-emerald-600 text-white px-5 py-2 rounded-xl font-bold text-sm hover:bg-emerald-700 shadow-sm">✓ Close Cash Counter</button>
-            : <button onClick={reopenSheet} className="bg-amber-500 text-white px-5 py-2 rounded-xl font-bold text-sm hover:bg-amber-600">↩ Reopen Sheet</button>
+            : <button onClick={reopenSheet} className="bg-amber-500 text-white px-5 py-2 rounded-xl font-bold text-sm hover:bg-amber-600">↩ Reopen Report</button>
           }
         </div>
       </div>
