@@ -8133,7 +8133,7 @@ async function rotaSheetPdf(sheet, opts) {
     let w = 190, h = canvas.height * w / canvas.width;
     if (h > 277) { w = w * 277 / h; h = 277; }                     // fit one page
     pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", (210 - w) / 2, 10, w, h);
-    return new File([pdf.output("blob")], "Rota Report " + (sheet.date || "") + ".pdf", { type: "application/pdf" });
+    return new File([pdf.output("blob")], reportName(sheet, opts && opts.config) + ".pdf", { type: "application/pdf" });
   } finally { frame.remove(); }
 }
 
@@ -8168,6 +8168,9 @@ function WaPdfButton({ make, text, showToast, small = false }) {
     </button>
   );
 }
+// "SSVM Rota Report 06-12-26" (a file name can't contain "/")
+const reportName = (sh, config) => { const d = String((sh || {}).date || "").slice(0, 10).split("-");
+  return ((config || {}).orgName || "SSVM") + " Rota Report" + (d.length === 3 ? " " + d[2] + "-" + d[1] + "-" + d[0].slice(2) : ""); };
 const sheetWaText = (sh, config) => (config.fullName || config.orgName || "") + " — Rota Report " +
   (sh.date ? new Date(sh.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) : "");
 
@@ -8743,7 +8746,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   };
   const linked = sponsorsOn(s.date, sponsorships, rotaSheets);
   const sponsors = linked.length
-    ? linked.map(d => esc(d.donor) + " <i>(" + esc(d.area) + ")</i>")
+    ? linked.map(d => esc(d.donor) + " (" + esc(d.area) + ")")
     : (s.sponsors ? [esc(s.sponsors)] : []);
   const regRow = (name, r, n) => "<tr><td><b>" + name + "</b></td><td>" + range(r, n) + "</td><td class='n'>" + (parseInt(n) || 0) + "</td><td class='n'>" + gbp(r.cashAmount) + "</td><td class='n'>" + gbp(r.sumupAmount) + "</td><td class='n'>" + gbp(r.onlineAmount) + "</td><td class='n'><b>" + gbp(r.amount) + "</b></td></tr>";
   const donors = db.donors || [], payees = ev.payees || [];
@@ -8752,7 +8755,8 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   const split = list => ["cash", "sumup", "online"].map(k => pay(k) + " " + gbp(list.filter(d => d.pay === k).reduce((t, d) => t + parseFloat(d.amount || 0), 0))).join(" · ");
   const sig = s.signature ? "<img src='" + s.signature + "' style='height:34px'/>" : s.rotaLeadSig ? "<div style='font-size:13px;font-style:italic;padding-top:10px'>" + esc(s.rotaLeadSig) + "</div>" : "";
 
-  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><title>Rota Report " + esc(s.date) + "</title><style>"
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><meta name='viewport' content='width=760'/><title>" + esc(reportName(s, config)) + "</title><style>"
+    + "html{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%}"
     + "@page{size:A4;margin:10mm}*{box-sizing:border-box;margin:0;padding:0}"
     + ".page{width:718px;padding:4px 6px 8px}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;line-height:1.35;color:#1e293b;background:#fff}"
     + ".hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #3730a3;padding-bottom:8px;margin-bottom:10px}"
@@ -8767,6 +8771,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     + ".box table td{border-bottom:0;padding:2px 0 4px}"
     + ".dg{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.dc{border:1px solid #cbd5e1;border-radius:4px;text-align:center;padding:4px 2px 6px}"
     + ".dc .l{margin-bottom:1px}.dc .sub{font-size:8px}"
+    + ".tx{white-space:pre-wrap;font-size:10px;font-weight:normal;line-height:1.4}"
     + ".ok{color:#166534}.bad{color:#b91c1c}@media print{.noprint{display:none!important}}"
     + "</style></head><body><div class='page'>";
 
@@ -8782,7 +8787,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   h += "<div class='grid' style='grid-template-columns:repeat(5,1fr)'>"
     + [["Rota Lead", s.rotaLead], ["Rota Support", s.rotaSupport], ["Treasury", s.treasury], ["Priest", s.priest], ["Prasadham", s.prasadhamProvider]]
       .map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div class='v'>" + dash(v) + "</div></div>").join("") + "</div>";
-  if (sponsors.length) h += "<div class='box' style='margin-bottom:6px'><div class='l'>Sponsors</div><div>" + sponsors.join(", ") + "</div></div>";
+  if (sponsors.length) h += "<div class='box' style='margin-bottom:6px'><div class='l'>Sponsors</div><div class='tx'>" + sponsors.join(", ") + "</div></div>";
 
   // Money summary
   h += "<h2>Income</h2><table><tr><th>Register</th><th>Numbers</th><th class='n'>Count</th><th class='n'>Cash</th><th class='n'>Card</th><th class='n'>Online</th><th class='n'>Total</th></tr>"
@@ -8826,9 +8831,9 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     + DENOMS.map(d => { const c = parseFloat(denoms[d.label] || 0); return "<div class='dc'><div class='l'>" + d.label + "</div><div class='v'>" + (c || 0) + "</div><div class='sub'>" + (c ? gbp(c * d.val) : "&nbsp;") + "</div></div>"; }).join("") + "</div>";
 
   // Notes and signature
-  h += "<div class='box' style='margin-top:10px;margin-bottom:6px'><div class='l'>Volunteers</div><div style='white-space:pre-wrap;font-size:10px'>" + dash(s.volunteers) + "</div></div>"
+  h += "<div class='box' style='margin-top:10px;margin-bottom:6px'><div class='l'>Volunteers</div><div class='tx'>" + dash(s.volunteers) + "</div></div>"
     + "<div class='grid' style='grid-template-columns:1fr 1fr'>"
-    + [["To buy", s.toBuy], ["Notes", s.notes]].map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div style='white-space:pre-wrap'>" + dash(v) + "</div></div>").join("") + "</div>";
+    + [["To buy", s.toBuy], ["Notes", s.notes]].map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div class='tx'>" + dash(v) + "</div></div>").join("") + "</div>";
   h += "<div class='grid' style='grid-template-columns:2fr 1fr'><div class='box'><div class='l'>Rota Lead signature — " + dash(s.rotaLead) + "</div><div style='height:40px'>" + sig + "</div></div>"
     + "<div class='box'><div class='l'>Printed</div><div class='v'>" + new Date().toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + "</div></div></div>";
 
