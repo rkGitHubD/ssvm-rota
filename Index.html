@@ -8755,8 +8755,9 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   const split = list => ["cash", "sumup", "online"].map(k => pay(k) + " " + gbp(list.filter(d => d.pay === k).reduce((t, d) => t + parseFloat(d.amount || 0), 0))).join(" · ");
   const sig = s.signature ? "<img src='" + s.signature + "' style='height:34px'/>" : s.rotaLeadSig ? "<div style='font-size:13px;font-style:italic;padding-top:10px'>" + esc(s.rotaLeadSig) + "</div>" : "";
 
-  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><meta name='viewport' content='width=760'/><title>" + esc(reportName(s, config)) + "</title><style>"
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><meta name='viewport' content='width=760'/><meta name='format-detection' content='telephone=no,date=no,email=no,address=no'/><title>" + esc(reportName(s, config)) + "</title><style>"
     + "html{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%}"
+    + "a,a[href],a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;pointer-events:none;font:inherit!important}"
     + "@page{size:A4;margin:10mm}*{box-sizing:border-box;margin:0;padding:0}"
     + ".page{width:718px;padding:4px 6px 8px}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;line-height:1.35;color:#1e293b;background:#fff}"
     + ".hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #3730a3;padding-bottom:8px;margin-bottom:10px}"
@@ -8778,7 +8779,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   // Header
   h += "<div class='hd'>" + (config.logo ? "<img src='" + config.logo + "'/>" : "")
     + "<div><div class='org'>" + esc(config.fullName || config.orgName || "") + "</div>"
-    + "<div class='sub'>" + (orgContact(config) ? esc(orgContact(config)) + "<br/>" : "") + (config.charityNo ? "Registered Charity No. " + esc(config.charityNo) + " · " : "") + "Rota Report · "
+    + "<div class='sub'>" + (orgContact(config) ? esc(orgContact(config)) + "<br/>" : "") + (config.charityNo ? "Registered Charity No. <span>" + esc(config.charityNo).split("").join("&#8288;") + "</span> · " : "") + "Rota Report · "
     + new Date(s.date).toLocaleDateString("en-GB", { weekday:"long", day:"numeric", month:"long", year:"numeric" }) + "</div></div>"
     + "<div class='badge'><span style='" + (closed ? "background:#dcfce7;color:#166534" : "background:#fef3c7;color:#92400e") + "'>" + (closed ? "CLOSED" : "OPEN — DRAFT") + "</span>"
     + "<div class='sub' style='margin-top:2px'>Open " + dash(s.openingTime) + " · Close " + dash(s.closingTime) + "</div></div></div>";
