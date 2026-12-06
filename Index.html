@@ -9412,13 +9412,27 @@ function SheetRegCard(props) {
   );
 }
 
+// The stored part of a sheet (sponsors and prasadham are filled in from the plan when shown)
+const sheetKeyOf = x => { if (!x) return ""; const { sponsors, prasadhamProvider, ...rest } = x; return JSON.stringify(rest); };
+// Take in a newer copy of the open sheet saved elsewhere; ignore our own saves coming back
+function useFollowSheet(sheet, s, setS) {
+  const own = useRef(sheetKeyOf(sheet));
+  useEffect(() => {
+    const k = sheetKeyOf(sheet);
+    if (!sheet || k === own.current) return;
+    own.current = k;
+    if (k !== sheetKeyOf(s)) setS(sheet);
+  }, [sheet]);
+  return updated => { own.current = sheetKeyOf(updated); };
+}
 function RotaSheetMobile({ sheet, upSheet, onBack, archanaiReg, donationReg, expenseReg, upRegs, registers, showToast, cashInHand, upCashInHand, isAdmin, onFullForm, sevas=[], orgName="" }) {
   const [s, setS] = React.useState(sheet);
   const isClosed = s.status === "closed";
+  const markOwn = useFollowSheet(sheet, s, setS);
 
   const up = function(patch) {
     var updated = Object.assign({}, s, patch);
-    setS(updated); upSheet(updated);
+    markOwn(updated); setS(updated); upSheet(updated);
   };
 
   // ── Reconciliation helpers (same as RotaSheetForm) ────────────────────────
@@ -9790,9 +9804,11 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
 
   const isClosed = s.status === "closed";
 
-  // Keep local in sync if sheet changes externally
+  // Keep local in sync if sheet changes externally (another device)
+  const markOwn = useFollowSheet(sheet, s, setS);
   const up = (patch) => {
     const updated = {...s, ...patch};
+    markOwn(updated);
     setS(updated);
     upSheet(updated);
   };
