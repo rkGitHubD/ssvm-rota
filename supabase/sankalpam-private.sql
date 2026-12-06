@@ -1,13 +1,17 @@
--- SSVM Rota — Sankalpam details only for admins and Rota Leads. Run AFTER save-permissions.sql.
+-- SSVM Rota — Sankalpam details kept to who needs them. Run AFTER save-permissions.sql.
 -- Paste this whole file into Supabase → SQL Editor → New query → Run. Safe to re-run.
 --
--- Admins and Rota Leads load everything as before. Everyone else (Secondary, volunteers)
--- is sent the data without:
---   • gothram, nakshatram and family — on donors, sponsorships, Rota Sheets and other
---     people's pooja bookings (their own bookings keep them, so the form can refill them)
---   • donors' and sponsors' phone numbers and email addresses
--- When such a member saves the bookings list (e.g. books a pooja), the details on
--- everyone else's bookings are kept from what is stored, so nothing is lost.
+-- Admins load everything.
+-- Rota Leads: only this week's sponsors (rota days from today to 7 days ahead) come
+--   with gothram, nakshatram and family — for the dashboard card and the Sankalpam
+--   message. The rest of the donor list, sponsorships and other people's bookings
+--   come as names only. No donor or sponsor phone numbers or emails.
+--   Rota Sheets are unchanged (they fill them in on the day).
+-- Everyone else (Secondary, volunteers): no gothram, nakshatram or family anywhere
+--   (donors, sponsorships, Rota Sheets, other people's bookings) and no donor contacts.
+--   Their own bookings keep their details, so the booking form can refill them.
+-- When a Rota Lead or member saves the bookings list, the stored details on everyone
+-- else's bookings are kept, so nothing is lost.
 
 begin;
 
@@ -26,33 +30,60 @@ begin
   return r;
 end $$;
 
--- What a member who is not an admin or Rota Lead is sent for one data set
-create or replace function public._rota_for_member(p_key text, p_value jsonb, p_member text)
-returns jsonb language sql stable as $$
-  select case
-    when p_key in ('rota-donors', 'rota-sponsorships')
-      then _rota_drop(p_value, array['gothram', 'nakshatram', 'family', 'contact', 'email'])
-    when p_key = 'rota-sheets'
-      then _rota_drop(p_value, array['gothram', 'nakshatram', 'family', 'orderGothram', 'orderNakshatram'])
-    when p_key = 'rota-offers' and jsonb_typeof(p_value) = 'array'
-      then (select coalesce(jsonb_agg(case when x->>'memberId' is distinct from p_member
-                                           then x - 'gothram' - 'nakshatram' - 'family' else x end order by i), '[]'::jsonb)
-            from jsonb_array_elements(p_value) with ordinality as t(x, i))
-    else p_value end;
+-- Any of these dates ("YYYY-MM-DD") from today to 7 days ahead
+create or replace function public._rota_this_week(p_dates jsonb)
+returns boolean language sql stable as $$
+  select exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(p_dates) = 'array' then p_dates else '[]'::jsonb end) d
+                 where d ~ '^\d{4}-\d{2}-\d{2}$' and d::date between current_date and current_date + 7);
 $$;
+
+-- What a Rota Lead (p_lead) or another member is sent for one data set
+create or replace function public._rota_for_member(p_key text, p_value jsonb, p_member text, p_lead boolean default false)
+returns jsonb language plpgsql stable as $$
+declare
+  sk   text[] := array['gothram', 'nakshatram', 'family', 'orderGothram', 'orderNakshatram'];
+  week text[];
+begin
+  if p_key = 'rota-sponsorships' and jsonb_typeof(p_value) = 'array' then
+    return (select coalesce(jsonb_agg(
+      case when jsonb_typeof(a->'donations') = 'array' then a || jsonb_build_object('donations', (
+        select coalesce(jsonb_agg(case when p_lead and _rota_this_week(d->'rotaDates') then d - 'contact' - 'email'
+                                       else _rota_drop(d, sk || array['contact', 'email']) end order by j), '[]'::jsonb)
+        from jsonb_array_elements(a->'donations') with ordinality as u(d, j)))
+      else a end order by i), '[]'::jsonb)
+      from jsonb_array_elements(p_value) with ordinality as t(a, i));
+  elsif p_key = 'rota-donors' and jsonb_typeof(p_value) = 'array' then
+    if p_lead then
+      select coalesce(array_agg(distinct lower(trim(d->>'donor'))), '{}') into week
+      from app_data, jsonb_array_elements(value) a, jsonb_array_elements(coalesce(a->'donations', '[]'::jsonb)) d
+      where key = 'rota-sponsorships' and _rota_this_week(d->'rotaDates');
+    end if;
+    return (select coalesce(jsonb_agg(case when p_lead and lower(trim(x->>'name')) = any(coalesce(week, '{}')) then x - 'contact' - 'email'
+                                           else _rota_drop(x, sk || array['contact', 'email']) end order by i), '[]'::jsonb)
+            from jsonb_array_elements(p_value) with ordinality as t(x, i));
+  elsif p_key = 'rota-sheets' then
+    return case when p_lead then p_value else _rota_drop(p_value, sk) end;
+  elsif p_key = 'rota-offers' and jsonb_typeof(p_value) = 'array' then
+    return (select coalesce(jsonb_agg(case when x->>'memberId' is distinct from p_member
+                                            and not (p_lead and _rota_this_week(jsonb_build_array(x->'date')))
+                                           then x - 'gothram' - 'nakshatram' - 'family' else x end order by i), '[]'::jsonb)
+            from jsonb_array_elements(p_value) with ordinality as t(x, i));
+  end if;
+  return p_value;
+end $$;
 
 create or replace function public.rota_load(p_token uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
   s      public.rota_sessions := _rota_session(p_token);
-  v_full boolean;
+  v_lead boolean;
 begin
   if s.token is null then return jsonb_build_object('error', 'session'); end if;
-  v_full := s.is_admin or exists (select 1 from app_data, jsonb_array_elements(value) m
-                                  where key = 'rota-members' and m->>'id' = s.member_id and m->>'role' = 'primary');
+  v_lead := exists (select 1 from app_data, jsonb_array_elements(value) m
+                    where key = 'rota-members' and m->>'id' = s.member_id and m->>'role' = 'primary');
   return jsonb_build_object('data', (
-    select coalesce(jsonb_object_agg(key, case when v_full then _rota_strip(key, value)
-                                               else _rota_for_member(key, _rota_strip(key, value), s.member_id) end), '{}'::jsonb)
+    select coalesce(jsonb_object_agg(key, case when s.is_admin then _rota_strip(key, value)
+                                               else _rota_for_member(key, _rota_strip(key, value), s.member_id, v_lead) end), '{}'::jsonb)
     from app_data where key like 'rota-%' and key <> 'rota-supabase-cfg'));
 end $$;
 
@@ -129,9 +160,9 @@ begin
     end if;
   end if;
 
-  -- Members who were sent the bookings without others' Sankalpam details: keep the
+  -- Rota Leads and members were sent the bookings without others' Sankalpam details: keep the
   -- stored details on everyone else's bookings when they save the list.
-  if p_key = 'rota-offers' and not v_manage and jsonb_typeof(p_value) = 'array' then
+  if p_key = 'rota-offers' and not s.is_admin and jsonb_typeof(p_value) = 'array' then
     select value into v_old from app_data where key = 'rota-offers' for update;
     p_value := (
       select coalesce(jsonb_agg(
@@ -149,7 +180,8 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-revoke execute on function public._rota_drop(jsonb, text[]), public._rota_for_member(text, jsonb, text) from public, anon, authenticated;
+drop function if exists public._rota_for_member(text, jsonb, text);
+revoke execute on function public._rota_drop(jsonb, text[]), public._rota_this_week(jsonb), public._rota_for_member(text, jsonb, text, boolean) from public, anon, authenticated;
 revoke execute on function public.rota_load(uuid), public.rota_save(uuid, text, jsonb) from public;
 grant  execute on function public.rota_load(uuid), public.rota_save(uuid, text, jsonb) to anon, authenticated;
 
