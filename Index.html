@@ -8121,13 +8121,14 @@ async function rotaSheetPdf(sheet, opts) {
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => window.html2canvas);
   await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
   const frame = document.createElement("iframe");
-  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:1200px;border:0";
+  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:760px;height:1400px;border:0";
   document.body.appendChild(frame);
   try {
     const doc = frame.contentDocument;
     doc.open(); doc.write(printRotaSheet(sheet, { ...opts, htmlOnly: true })); doc.close();
+    await Promise.all([...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
     await new Promise(r => setTimeout(r, 400));
-    const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: "#ffffff" });
+    const canvas = await window.html2canvas(doc.querySelector(".page") || doc.body, { scale: 2, backgroundColor: "#ffffff" });
     const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
     let w = 190, h = canvas.height * w / canvas.width;
     if (h > 277) { w = w * 277 / h; h = 277; }                     // fit one page
@@ -8753,19 +8754,21 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
 
   let h = "<!DOCTYPE html><html><head><meta charset='utf-8'/><title>Rota Sheet " + esc(s.date) + "</title><style>"
     + "@page{size:A4;margin:10mm}*{box-sizing:border-box;margin:0;padding:0}"
-    + "body{width:190mm;font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1e293b;background:#fff}"
-    + ".hd{display:flex;align-items:center;gap:8px;border-bottom:2px solid #3730a3;padding-bottom:5px;margin-bottom:6px}"
-    + ".hd img{height:38px;width:38px;object-fit:contain}.org{font-size:13px;font-weight:900;color:#1e1b4b}.sub{font-size:8px;color:#64748b}"
-    + ".badge{margin-left:auto;text-align:right}.badge span{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:bold;font-size:9px}"
-    + ".grid{display:grid;gap:4px;margin-bottom:6px}.box{border:1px solid #e2e8f0;border-radius:4px;padding:3px 5px}"
-    + ".l{font-size:7px;color:#64748b;text-transform:uppercase;letter-spacing:.03em}.v{font-weight:bold;font-size:9.5px}"
-    + "h2{font-size:9.5px;color:#3730a3;margin:6px 0 2px;border-bottom:1px solid #c7d2fe;padding-bottom:1px}"
-    + "table{width:100%;border-collapse:collapse}th{background:#eef2ff;color:#3730a3;font-size:7.5px;text-align:left;padding:2px 3px}"
-    + "td{padding:1.5px 3px;border-bottom:1px solid #f1f5f9;font-size:8.5px;vertical-align:middle}.n{text-align:right;white-space:nowrap}"
-    + "tr.t td{font-weight:bold;background:#f8fafc;border-top:1px solid #cbd5e1}.none{color:#94a3b8;font-style:italic;padding:2px 3px}"
-    + ".dg{display:grid;grid-template-columns:repeat(10,1fr);gap:2px}.dc{border:1px solid #e2e8f0;border-radius:3px;text-align:center;padding:1px}"
+    + ".page{width:718px;padding:4px 6px 8px}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;line-height:1.35;color:#1e293b;background:#fff}"
+    + ".hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #3730a3;padding-bottom:8px;margin-bottom:10px}"
+    + ".hd img{height:44px;width:44px}.org{font-size:15px;font-weight:900;color:#1e1b4b;line-height:1.3}.sub{font-size:8.5px;color:#64748b;line-height:1.4}"
+    + ".badge{margin-left:auto;text-align:right}.badge span{display:inline-block;padding:3px 10px 5px;border-radius:4px;font-weight:bold;font-size:10px;line-height:1.3}"
+    + ".grid{display:grid;gap:6px;margin-bottom:8px}.box{border:1px solid #cbd5e1;border-radius:5px;padding:5px 8px 7px;min-width:0;overflow-wrap:anywhere}"
+    + ".l{font-size:7.5px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;line-height:1.4;margin-bottom:2px}.v{font-weight:bold;font-size:10.5px;line-height:1.35}"
+    + "h2{font-size:11px;color:#3730a3;margin:10px 0 6px;border-bottom:1px solid #c7d2fe;padding-bottom:4px;line-height:1.3}"
+    + "table{width:100%;border-collapse:collapse}th{background:#eef2ff;color:#3730a3;font-size:8px;text-align:left;padding:4px 4px 6px;line-height:1.3}"
+    + "td{padding:3px 4px 6px;border-bottom:1px solid #e2e8f0;font-size:9.5px;line-height:1.35;vertical-align:top}.n{text-align:right;white-space:nowrap}"
+    + "tr.t td{font-weight:bold;background:#f8fafc;border-top:1px solid #cbd5e1}.none{color:#94a3b8;font-style:italic;padding:3px 4px 5px}"
+    + ".box table td{border-bottom:0;padding:2px 0 4px}"
+    + ".dg{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.dc{border:1px solid #cbd5e1;border-radius:4px;text-align:center;padding:4px 2px 6px}"
+    + ".dc .l{margin-bottom:1px}.dc .sub{font-size:8px}"
     + ".ok{color:#166534}.bad{color:#b91c1c}@media print{.noprint{display:none!important}}"
-    + "</style></head><body>";
+    + "</style></head><body><div class='page'>";
 
   // Header
   h += "<div class='hd'>" + (config.logo ? "<img src='" + config.logo + "'/>" : "")
@@ -8782,7 +8785,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   if (sponsors.length) h += "<div class='box' style='margin-bottom:6px'><div class='l'>Sponsors</div><div>" + sponsors.join(", ") + "</div></div>";
 
   // Money summary
-  h += "<h2>Money taken</h2><table><tr><th>Register</th><th>Numbers</th><th class='n'>Count</th><th class='n'>Cash</th><th class='n'>Card</th><th class='n'>Online</th><th class='n'>Total</th></tr>"
+  h += "<h2>Income</h2><table><tr><th>Register</th><th>Numbers</th><th class='n'>Count</th><th class='n'>Cash</th><th class='n'>Card</th><th class='n'>Online</th><th class='n'>Total</th></tr>"
     + regRow("Archana" + (at.dayType === "special" ? " (£5)" : " (£3)"), at, at.ticketCount)
     + regRow("Donations", db, db.count)
     + (hundi > 0 ? "<tr><td><b>Hundi</b></td><td>—</td><td class='n'>—</td><td class='n'>" + gbp(hundi) + "</td><td class='n'>£0.00</td><td class='n'>£0.00</td><td class='n'><b>" + gbp(hundi) + "</b></td></tr>" : "")
@@ -8815,19 +8818,21 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     + "<tr class='t'><td>Expected cash</td><td class='n'>" + gbp(expected) + "</td></tr>"
     + "<tr><td>Counted (denominations)</td><td class='n'>" + gbp(counted) + "</td></tr>"
     + "<tr><td><b>Difference</b></td><td class='n " + (Math.abs(diff) < 0.01 ? "ok'><b>✓ matched" : "bad'><b>" + (diff > 0 ? "+" : "−") + gbp(Math.abs(diff)) + (diff > 0 ? " over" : " short")) + "</b></td></tr></table></div>"
-    + "<div class='box'><div class='l'>Card total</div><div class='v' style='font-size:12px'>" + gbp(card) + "</div><div class='l' style='margin-top:4px'>Online total</div><div class='v' style='font-size:12px'>" + gbp(online) + "</div></div>"
-    + "<div class='box'><div class='l'>Closing balance</div><div class='v' style='font-size:12px'>" + gbp(s.closingBalance || counted) + "</div><div class='l' style='margin-top:4px'>Head count</div><div class='v' style='font-size:12px'>" + dash(s.headcount || s.headCount) + "</div></div></div>";
+    + "<div class='box'><div class='l'>Card total</div><div class='v' style='font-size:12.5px'>" + gbp(card) + "</div><div class='l' style='margin-top:8px'>Online total</div><div class='v' style='font-size:12.5px'>" + gbp(online) + "</div></div>"
+    + "<div class='box'><div class='l'>Closing balance</div><div class='v' style='font-size:12.5px'>" + gbp(s.closingBalance || counted) + "</div><div class='l' style='margin-top:8px'>Head count</div><div class='v' style='font-size:12.5px'>" + dash(s.headcount || s.headCount) + "</div></div></div>";
 
   // Denominations
   h += "<h2>Denomination count — " + gbp(counted) + "</h2><div class='dg'>"
     + DENOMS.map(d => { const c = parseFloat(denoms[d.label] || 0); return "<div class='dc'><div class='l'>" + d.label + "</div><div class='v'>" + (c || 0) + "</div><div class='sub'>" + (c ? gbp(c * d.val) : "&nbsp;") + "</div></div>"; }).join("") + "</div>";
 
   // Notes and signature
-  h += "<div class='grid' style='grid-template-columns:1fr 1fr 1fr;margin-top:6px'>"
-    + [["Volunteers", s.volunteers], ["To buy", s.toBuy], ["Notes", s.notes]].map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div style='white-space:pre-wrap'>" + dash(v) + "</div></div>").join("") + "</div>";
-  h += "<div class='grid' style='grid-template-columns:2fr 1fr'><div class='box'><div class='l'>Rota Lead signature — " + dash(s.rotaLead) + "</div><div style='height:36px'>" + sig + "</div></div>"
+  h += "<div class='box' style='margin-top:10px;margin-bottom:6px'><div class='l'>Volunteers</div><div style='white-space:pre-wrap;font-size:10px'>" + dash(s.volunteers) + "</div></div>"
+    + "<div class='grid' style='grid-template-columns:1fr 1fr'>"
+    + [["To buy", s.toBuy], ["Notes", s.notes]].map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div style='white-space:pre-wrap'>" + dash(v) + "</div></div>").join("") + "</div>";
+  h += "<div class='grid' style='grid-template-columns:2fr 1fr'><div class='box'><div class='l'>Rota Lead signature — " + dash(s.rotaLead) + "</div><div style='height:40px'>" + sig + "</div></div>"
     + "<div class='box'><div class='l'>Printed</div><div class='v'>" + new Date().toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + "</div></div></div>";
 
+  h += "</div>";
   if (htmlOnly) return h + "</body></html>";
   // Shrink to one A4 page (277mm of printable height at 96dpi ≈ 1046px)
   h += "<button class='noprint' onclick='window.print()' style='position:fixed;bottom:16px;right:16px;background:#3730a3;color:#fff;border:0;padding:8px 20px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer'>Print / Save as PDF</button>"
