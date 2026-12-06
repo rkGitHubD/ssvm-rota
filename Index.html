@@ -5242,14 +5242,13 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-semibold text-slate-500 block mb-1.5">🛍 Pooja items collection</label>
-              <select value={local.poojaItemsBy||""} onChange={e=>setLocal({...local,poojaItemsBy:e.target.value})}
+              <select value={local.poojaItemsBy||"cb"} onChange={e=>setLocal({...local,poojaItemsBy:e.target.value})}
                 className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white">
-                <option value="">— Not set</option>
                 {POOJA_ITEMS_BY.map(function(o){return <option key={o[0]} value={o[0]}>{o[1]}</option>;})}
               </select>
               {local.poojaItemsBy === "other" && <input value={local.poojaItemsOther||""} onChange={e=>setLocal({...local,poojaItemsOther:e.target.value})}
                 placeholder="Who collects the pooja items" className="mt-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"/>}
-              {local.poojaItemsBy && local.poojaItemsBy !== "other" && (
+              {local.poojaItemsBy !== "other" && (
                 <p className="text-xs text-indigo-600 font-medium mt-1.5 px-1">✓ {poojaItemsText(local, function(id){ return (members.find(function(m){return m.id===id;})||{}).name||""; })}</p>)}
             </div>
           </div>
@@ -5907,8 +5906,11 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
       <label className={lbl}>Email<input value={f.email||""} onChange={e=>setF({...f,email:e.target.value})} inputMode="email" placeholder="Optional" className={ic}/></label>
       <label className={lbl}>Gothram<input value={f.gothram||""} onChange={e=>setF({...f,gothram:e.target.value})} placeholder="For the Sankalpam (optional)" className={ic}/></label>
       <label className={lbl}>Nakshatram<input value={f.nakshatram||""} onChange={e=>setF({...f,nakshatram:e.target.value})} placeholder="For the Sankalpam (optional)" className={ic}/></label>
-      <div className="sm:col-span-2"><div className={lbl + " mb-1"}>Family for the Sankalpam <span className="font-normal text-slate-400">— kept with the donor for next time</span></div>
-        <FamilyRows family={f.family || []} onChange={v => setF({ ...f, family: v })} ic={ic}/></div>
+      <div className="sm:col-span-2"><div className={lbl + " mb-1"}>Family for the Sankalpam</div>
+        <FamilyRows family={f.family || []} onChange={v => setF({ ...f, family: v })} ic={ic}/>
+        <label className="mt-2 flex items-center gap-2 text-xs text-slate-700 font-normal cursor-pointer">
+          <input type="checkbox" checked={f.keepDetails !== false} onChange={e => setF({ ...f, keepDetails: e.target.checked })} className="w-4 h-4 accent-indigo-600"/>
+          Keep these Sankalpam details for future (untick for this sponsorship only)</label></div>
       <label className={lbl}>Sponsoring *
         <select value={f.itemKey} onChange={e=>setF({...f,itemKey:e.target.value})} className={ic}>
           <option value="">Choose…</option>
@@ -6139,7 +6141,8 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       nd = nd.filter(d => donorKey(d.name) !== donorKey(was.donor));          // old spelling no longer used
     const have = nd.find(d => donorKey(d.name) === dk);
     const det = Object.fromEntries(Object.entries({ contact: (rec.contact||"").trim(), email: (rec.email||"").trim(), gothram: (rec.gothram||"").trim(),
-      nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([, v]) => Array.isArray(v) ? v.length : v));
+      nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([k, v]) => (Array.isArray(v) ? v.length : v)
+      && (rec.keepDetails !== false || !["gothram", "nakshatram", "family"].includes(k))));
     if (!have) nd = [...nd, { id: uid(), name: rec.donor.trim(), ...det }].sort((x, y) => x.name.localeCompare(y.name));
     else if (Object.entries(det).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(have[k]))) nd = nd.map(d => d === have ? { ...d, id: d.id || uid(), ...det } : d);
     if (nd !== donors) upDonors(nd);
@@ -6495,7 +6498,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas}/>}
       {section==="prasadham"   && <MDPrasadham    prasadham={prasadham} upPrasadham={upPrasadham} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
       {section==="priests"     && <MDPriests      priests={priests} upPriests={upPriests} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
-      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas}/>}
+      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors}/>}
     </div>
   );
 }
@@ -9117,7 +9120,7 @@ const sponsorsOn = (date, sponsorships, sheets) => {
 };
 // Who collects the pooja items for a rota day: rotas[key].poojaItemsBy = "cb" | "lead" | "secondary" | "other" (+ poojaItemsOther)
 const POOJA_ITEMS_BY = [["cb", "CB"], ["lead", "Rota Lead"], ["secondary", "Secondary"], ["other", "Someone else"]];
-const poojaItemsText = (r, nameOf) => { r = r || {}; const by = r.poojaItemsBy;
+const poojaItemsText = (r, nameOf) => { r = r || {}; const by = r.poojaItemsBy || "cb";
   if (by === "cb") return "CB";
   if (by === "lead") { const n = r.lead && nameOf(r.lead); return n ? n + " (Rota Lead)" : "Rota Lead"; }
   if (by === "secondary") { const n = (r.secondary || []).map(nameOf).filter(x => x && x !== "—").join(", "); return n ? n + " (Secondary)" : "Secondary"; }
@@ -11626,7 +11629,12 @@ const waNumber = p => { let d = String(p||"").replace(/\D/g,""); if (d.startsWit
 const BOOK_START = { serviceId: null };
 function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], upGeneralOffers, currentUser, config={}, showToast, specials=[], itineraries=[] }) {
   const me = members.find(m => m.id === currentUser.memberId) || {};
-  const blank = { itemKey:"", date:"", occasion:"", occasionOther:"", amount:"", orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"", name: me.name || currentUser.name || "", phone: me.phone || "", email: me.email || "", gothram:"", nakshatram:"", notes:"" };
+  const blank = { itemKey:"", date:"", occasion:"", occasionOther:"", amount:"", orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"", name: me.name || currentUser.name || "", phone: me.phone || "", email: me.email || "", gothram:"", nakshatram:"", family:[], keep:true, notes:"",
+    // their saved details: from the donor list, else their last booking that was kept
+    ...(() => { const d = donorFind(me.name || currentUser.name || "");
+      const last = (generalOffers||[]).filter(o => isBooking(o) && o.memberId === currentUser.memberId && o.keepDetails !== false && (o.gothram || o.nakshatram || cleanFamily(o.family).length)).slice(-1)[0];
+      const src = d && (d.gothram || d.nakshatram || cleanFamily(d.family).length) ? d : last;
+      return src ? { gothram: src.gothram || "", nakshatram: src.nakshatram || "", family: cleanFamily(src.family) } : {}; })() };
   const [f, setF] = useState(() => { const id = BOOK_START.serviceId; BOOK_START.serviceId = null; return id ? { ...blank, itemKey:"s:" + id } : blank; });
   const [review, setReview] = useState(false);
   const today = localDay(new Date());
@@ -11651,7 +11659,7 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
       date:f.date || today, occasion: occasion || (general ? "Donation" : ""), item:{ kind:item.kind, id:item.id, name:item.name, charge:item.charge||"" },
       amount: general && parseFloat(f.amount) > 0 ? parseFloat(f.amount).toFixed(2) : "",
       ...(general && f.orderGiftAid ? { giftAid:true, gaHouse:f.orderGaHouse.trim(), gaPostcode:f.orderGaPostcode.trim().toUpperCase() } : {}),
-      gothram:f.gothram.trim(), nakshatram:f.nakshatram.trim(),
+      gothram:f.gothram.trim(), nakshatram:f.nakshatram.trim(), family:cleanFamily(f.family), keepDetails:f.keep !== false,
       notes:f.notes.trim(), status:"pending", createdAt:new Date().toISOString() }]);
     setF(blank); setReview(false);
     showToast("Booking request sent — the temple will confirm");
@@ -11704,7 +11712,15 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
           <label className={lbl+" sm:col-span-2"}>Email *<input value={f.email} onChange={e=>setF({...f,email:e.target.value})} inputMode="email" className={ic}/></label>
           <label className={lbl}>Gothram (optional)<input value={f.gothram} onChange={e=>setF({...f,gothram:e.target.value})} className={ic}/></label>
           <label className={lbl}>Nakshatram (optional)<input value={f.nakshatram} onChange={e=>setF({...f,nakshatram:e.target.value})} className={ic}/></label>
-          <label className={lbl+" sm:col-span-2"}>Anything else (optional)<textarea rows={2} value={f.notes} onChange={e=>setF({...f,notes:e.target.value})} placeholder="Names to include in the sankalpam, timing…" className={ic+" resize-none"}/></label>
+          <div className="sm:col-span-2 bg-orange-50 border border-orange-200 rounded-xl p-3 space-y-2">
+            <div className={lbl}>🙏 Family for the Sankalpam <span className="font-normal text-slate-500">(optional)</span></div>
+            <FamilyRows family={f.family || []} onChange={v => setF({ ...f, family: v })} ic={ic}/>
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+              <input type="checkbox" checked={f.keep !== false} onChange={e => setF({ ...f, keep: e.target.checked })} className="mt-0.5 w-4 h-4 accent-orange-500"/>
+              <span><b>Keep these Sankalpam details for future bookings</b><span className="block text-slate-500">Untick to use them for this booking only.</span></span>
+            </label>
+          </div>
+          <label className={lbl+" sm:col-span-2"}>Anything else (optional)<textarea rows={2} value={f.notes} onChange={e=>setF({...f,notes:e.target.value})} placeholder="Timing, anything the temple should know…" className={ic+" resize-none"}/></label>
           <div className="sm:col-span-2">
             {problem && <p className="text-xs text-slate-500 mb-2">{problem}</p>}
             <button onClick={()=>setReview(true)} disabled={!!problem} className="w-full bg-orange-500 hover:bg-orange-600 text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-40">Review booking</button>
@@ -11719,6 +11735,8 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
             {general && f.orderGiftAid && <div className="text-emerald-700">🇬🇧 Gift Aid declared · {f.orderGaHouse}, {f.orderGaPostcode}</div>}
             <div>{f.name} · {f.phone} · {f.email}</div>
             {(f.gothram || f.nakshatram) && <div>{f.gothram && "Gothram: "+f.gothram}{f.gothram && f.nakshatram && " · "}{f.nakshatram && "Nakshatram: "+f.nakshatram}</div>}
+            {familyText(f.family) && <div>Family: {familyText(f.family)}</div>}
+            {(f.gothram || f.nakshatram || familyText(f.family)) && <div className="text-xs text-slate-500">{f.keep !== false ? "✓ Kept for future bookings" : "For this booking only"}</div>}
             {f.notes && <div className="text-slate-500 italic">"{f.notes}"</div>}
           </div>
           <div className="flex gap-2">
@@ -11750,8 +11768,18 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
 // ── Admin: booking requests ───────────────────────────────────────────────────
 // Accepted bookings are sponsors: one one-off sponsorship each, under the service booked.
 // Returns { sponsorships, offers } with what changed, or null when nothing did.
-function syncBookingSponsors(sponsorships, offers, sevas) {
-  let list = sponsorships, offs = offers, changed = false;
+// Keep a donor's details (latest wins) in the donor list
+function donorsWith(donors, rec) {
+  const name = (rec.name || "").trim(); if (!name) return donors;
+  const det = Object.fromEntries(Object.entries({ contact: (rec.contact||"").trim(), email: (rec.email||"").trim(), gothram: (rec.gothram||"").trim(),
+    nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([, v]) => Array.isArray(v) ? v.length : v));
+  const have = donors.find(d => donorKeyOf(d.name) === donorKeyOf(name));
+  if (!have) return [...donors, { id: uid(), name, ...det }].sort((x, y) => x.name.localeCompare(y.name));
+  if (!Object.entries(det).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(have[k]))) return donors;
+  return donors.map(d => d === have ? { ...d, ...det } : d);
+}
+function syncBookingSponsors(sponsorships, offers, sevas, donors) {
+  let list = sponsorships, offs = offers, changed = false, dn = donors;
   const has = id => list.some(a => (a.donations||[]).some(d => d.bookingId === id));
   offers.filter(isBooking).forEach(o => {
     if (o.status === "accepted" && !o.sponsorLinked) {
@@ -11761,9 +11789,12 @@ function syncBookingSponsors(sponsorships, offers, sevas) {
         let area = list.find(a => (sv && a.serviceId === sv.id) || a.name.toLowerCase() === name.toLowerCase());
         if (!area) { area = { id: uid(), name, notes: "", donations: [], ...(sv ? { serviceId: sv.id } : {}) }; list = [...list, area]; }
         const entry = { id: "bk-" + o.id, bookingId: o.id, donor: o.name || "", contact: o.phone || "", email: o.email || "",
-          gothram: o.gothram || "", nakshatram: o.nakshatram || "", amount: "0.00", frequency: "one-off", rotaDates: [o.date],
+          gothram: o.gothram || "", nakshatram: o.nakshatram || "", family: cleanFamily(o.family), ...(o.keepDetails === false ? { keepDetails: false } : {}),
+          amount: "0.00", frequency: "one-off", rotaDates: [o.date],
           notes: "Pooja booking · " + (o.occasion || "") + ((o.item||{}).charge ? " · suggested £" + o.item.charge + ", paid on the day" : ""), budgetLinks: [] };
         list = list.map(a => a.id === area.id ? { ...a, donations: [...(a.donations||[]), entry] } : a);
+        if (dn) dn = donorsWith(dn, o.keepDetails === false ? { name: o.name, contact: o.phone, email: o.email }
+          : { name: o.name, contact: o.phone, email: o.email, gothram: o.gothram, nakshatram: o.nakshatram, family: o.family });
       }
       offs = offs.map(x => x.id === o.id ? { ...x, sponsorLinked: true } : x);
       changed = true;
@@ -11772,15 +11803,16 @@ function syncBookingSponsors(sponsorships, offers, sevas) {
       changed = true;
     }
   });
-  return changed ? { sponsorships: list, offers: offs } : null;
+  return changed ? { sponsorships: list, offers: offs, donors: dn } : null;
 }
 
-function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, sponsorships=[], upSponsorships, sevas=[] }) {
+function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, sponsorships=[], upSponsorships, sevas=[], donors, upDonors }) {
   // Keep the sponsorships in step with the bookings while this screen is open
   useEffect(() => {
     if (!upSponsorships) return;
-    const r = syncBookingSponsors(sponsorships, generalOffers || [], sevas);
+    const r = syncBookingSponsors(sponsorships, generalOffers || [], sevas, upDonors ? donors || [] : null);
     if (!r) return;
+    if (upDonors && r.donors && r.donors !== donors) upDonors(r.donors);
     if (r.sponsorships !== sponsorships) upSponsorships(r.sponsorships);
     if (r.offers !== generalOffers) upGeneralOffers(r.offers);
   }, [generalOffers, sponsorships]);
@@ -11824,6 +11856,8 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
           </div>
           <div className="text-sm text-slate-600">{o.name} · <a href={"tel:"+o.phone} className="text-indigo-600">{o.phone}</a> · <a href={"mailto:"+o.email} className="text-indigo-600">{o.email}</a></div>
           {(o.gothram || o.nakshatram) && <div className="text-xs text-slate-500">{o.gothram && "Gothram: "+o.gothram}{o.gothram && o.nakshatram && " · "}{o.nakshatram && "Nakshatram: "+o.nakshatram}</div>}
+          {familyText(o.family) && <div className="text-xs text-slate-500">Family: {familyText(o.family)}</div>}
+          {(o.gothram || o.nakshatram || familyText(o.family)) && <div className="text-[11px] text-slate-400">{o.keepDetails === false ? "Sankalpam details for this booking only" : "Sankalpam details kept with the donor when accepted"}</div>}
           {o.notes && <div className="text-xs text-slate-500 italic">"{o.notes}"</div>}
           {o.adminNote && o.status !== "pending" && <div className="text-xs text-slate-600">Your note: {o.adminNote}</div>}
           {noteFor && noteFor.id === o.id ? (
