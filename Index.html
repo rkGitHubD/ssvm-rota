@@ -979,6 +979,127 @@ function MDPosters({ poster = {}, upPoster, config = {}, specials = [], sponsors
   );
 }
 
+// ─── Monthly standing orders (Finance) ──────────────────────────────────────
+// App data "rota-standingorders" = [{ id, name, amount (£ a month), from "YYYY-MM", until "YYYY-MM" | "", notes }]
+// Each month an order is running counts towards the yearly budget of that year
+// (its Running expenses line), as the months go by.
+const ymOf = d => localDay(d).slice(0, 7);
+const ymPrev = ym => { let [y, m] = ym.split("-").map(Number); m -= 1; if (!m) { m = 12; y -= 1; } return y + "-" + String(m).padStart(2, "0"); };
+const soAmt = o => parseFloat(o.amount) || 0;
+const soActive = (o, ym) => !!o.from && soAmt(o) > 0 && o.from <= ym && (!o.until || ym <= o.until);
+const soMonthTotal = (list, ym) => (list || []).reduce((t, o) => t + (soActive(o, ym) ? soAmt(o) : 0), 0);
+// Months of `year` the order runs, up to `upto` ("YYYY-MM") when given
+const soMonths = (o, year, upto) => { let n = 0;
+  for (let m = 1; m <= 12; m++) { const ym = year + "-" + String(m).padStart(2, "0"); if ((!upto || ym <= upto) && soActive(o, ym)) n++; } return n; };
+// This month against last month, for the ▲ ▼ ▬ indicator
+function soTrend(list) {
+  const now = ymOf(new Date()), last = ymPrev(now);
+  const a = soMonthTotal(list, now), b = soMonthTotal(list, last);
+  const n = (list || []).filter(o => soActive(o, now)).length, nb = (list || []).filter(o => soActive(o, last)).length;
+  return { now: a, last: b, donors: n, lastDonors: nb, dir: a > b ? "up" : a < b ? "down" : "same", diff: a - b };
+}
+function SoTrend({ t, small = false }) {
+  const c = t.dir === "up" ? "text-emerald-600" : t.dir === "down" ? "text-red-600" : "text-slate-400";
+  const sym = t.dir === "up" ? "▲" : t.dir === "down" ? "▼" : "▬";
+  return <span className={c + " font-bold " + (small ? "text-[11px]" : "text-xs")} title="This month compared with last month">
+    {sym} {t.dir === "same" ? "same as last month" : gbp0(Math.abs(t.diff)) + (t.dir === "up" ? " up" : " down") + " on last month"}</span>;
+}
+
+function StandingOrdersPanel({ list = [], upList, showToast }) {
+  const [open, setOpen] = useState(false);
+  const thisYear = new Date().getFullYear(), now = ymOf(new Date());
+  const years = [...new Set([thisYear - 1, thisYear, thisYear + 1].concat(list.map(o => parseInt((o.from || "").slice(0, 4))).filter(Boolean)))].sort();
+  const [year, setYear] = useState(thisYear);
+  const blank = { name: "", amount: "", from: now, until: "", notes: "" };
+  const [form, setForm] = useState(null);
+  const [delId, setDelId] = useState(null);
+  const t = soTrend(list);
+  const yearTotal = list.reduce((s, o) => s + soMonths(o, year) * soAmt(o), 0);
+  const soFar = list.reduce((s, o) => s + soMonths(o, year, now) * soAmt(o), 0);
+  const inYear = list.filter(o => soMonths(o, year) > 0);
+  const needs = list.filter(o => !soAmt(o) || !o.from);
+  const rows = list.slice().sort((a, b) => (soActive(b, now) - soActive(a, now)) || a.name.localeCompare(b.name));
+  const save = () => {
+    const f = { ...form, name: (form.name || "").trim() };
+    if (!f.name) return showToast("Enter the person's name", "error");
+    if (f.amount !== "" && !(parseFloat(f.amount) >= 0)) return showToast("Enter the amount a month", "error");
+    if (f.until && f.from && f.until < f.from) return showToast("'Until' is before 'From'", "error");
+    const rec = { ...f, amount: f.amount === "" ? "" : (parseFloat(f.amount) || 0).toFixed(2), id: f.id || uid() };
+    upList(f.id ? list.map(o => o.id === f.id ? rec : o) : [...list, rec]);
+    setForm(null); showToast(f.id ? "Standing order updated" : "Standing order added");
+  };
+  const ic = "w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
+  const lbl = "block text-xs font-semibold text-slate-600";
+  const mon = ym => ym ? new Date(ym + "-15T12:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
+
+  return (
+    <div className="bg-white rounded-2xl border border-emerald-200 shadow-sm">
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 p-4 text-left flex-wrap">
+        <span className="text-lg">🏦</span>
+        <span className="flex-1 min-w-[12rem]">
+          <span className="block font-bold text-slate-800 text-sm">Monthly standing orders</span>
+          <span className="block text-xs text-slate-500">{t.donors} giving · {gbp0(t.now)} a month · {gbp0(yearTotal)} in {year} <SoTrend t={t} small/></span>
+        </span>
+        <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (open ? "bg-slate-100 text-slate-600" : "bg-indigo-600 text-white")}>{open ? "Hide ▲" : "Show ▼"}</span>
+      </button>
+      {open && <div className="px-4 pb-4 space-y-3">
+        <p className="text-xs text-slate-500">People who give the same amount every month. Each month counts towards that year's yearly budget (Running expenses line) as it comes in. When someone stops, set <b>Until</b> rather than removing them, so past months still count.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">Giving now</div><div className="text-lg font-black text-slate-800">{t.donors}</div></div>
+          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">A month now</div><div className="text-lg font-black text-emerald-700">{gbp0(t.now)}</div><SoTrend t={t} small/></div>
+          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">{year} — 12 months</div><div className="text-lg font-black text-slate-800">{gbp0(yearTotal)}</div><div className="text-[11px] text-slate-500">{inYear.length} people</div></div>
+          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">{year} so far</div><div className="text-lg font-black text-indigo-700">{gbp0(year < thisYear ? yearTotal : year > thisYear ? 0 : soFar)}</div><div className="text-[11px] text-slate-500">to {year === thisYear ? mon(now) : year < thisYear ? "Dec" : "—"}</div></div>
+        </div>
+        {needs.length > 0 && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{needs.length} {needs.length === 1 ? "person needs" : "people need"} an amount or a start month before they count.</div>}
+        <div className="flex items-center gap-2 flex-wrap">
+          <select value={year} onChange={e => setYear(parseInt(e.target.value))} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
+          <span className="flex-1"/>
+          {!form && <button onClick={() => setForm(blank)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ Standing order</button>}
+        </div>
+        {form && (
+          <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+            <label className={lbl + " col-span-2"}>Name *<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={ic} autoFocus/></label>
+            <label className={lbl}>£ a month<input type="number" min="0" step="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className={ic}/></label>
+            <label className={lbl}>From<input type="month" value={form.from || ""} onChange={e => setForm({ ...form, from: e.target.value })} className={ic}/></label>
+            <label className={lbl}>Until (if stopped)<input type="month" value={form.until || ""} onChange={e => setForm({ ...form, until: e.target.value })} className={ic}/></label>
+            <label className={lbl}>Notes<input value={form.notes || ""} onChange={e => setForm({ ...form, notes: e.target.value })} className={ic}/></label>
+            <div className="col-span-2 sm:col-span-6 flex gap-2">
+              <button onClick={save} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold">{form.id ? "Save changes" : "Add"}</button>
+              <button onClick={() => setForm(null)} className="text-xs text-slate-500 px-2">Cancel</button>
+            </div>
+          </div>)}
+        {rows.length === 0 ? <p className="text-sm text-slate-400 py-3 text-center">No standing orders yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[640px]">
+              <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
+                <th className="text-left px-2 py-2">Name</th><th className="text-right px-2">A month</th><th className="text-left px-2">From – until</th>
+                <th className="text-right px-2">Months in {year}</th><th className="text-right px-2">{year} total</th><th className="px-2"></th></tr></thead>
+              <tbody>
+                {rows.map(o => { const n = soMonths(o, year), on = soActive(o, now);
+                  return (
+                  <tr key={o.id} className={"border-b border-slate-100 " + (on ? "" : "text-slate-400")}>
+                    <td className="px-2 py-2"><div className={"font-medium " + (on ? "text-slate-800" : "")}>{o.name}</div>{o.notes && <div className="text-xs text-slate-400">{o.notes}</div>}</td>
+                    <td className="px-2 text-right font-semibold">{soAmt(o) ? gbpRate(soAmt(o)) : <span className="text-amber-600 text-xs">amount?</span>}</td>
+                    <td className="px-2 whitespace-nowrap">{o.from ? mon(o.from) : <span className="text-amber-600 text-xs">start?</span>}{o.until ? " – " + mon(o.until) : o.from ? " – ongoing" : ""}{!on && o.until && o.until < now && <span className="ml-1 text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">stopped</span>}</td>
+                    <td className="px-2 text-right">{n || "—"}</td>
+                    <td className="px-2 text-right font-semibold">{n ? gbp0(n * soAmt(o)) : "—"}</td>
+                    <td className="px-2 text-right whitespace-nowrap">
+                      {delId === o.id
+                        ? <><button onClick={() => { upList(list.filter(x => x.id !== o.id)); setDelId(null); showToast("Removed"); }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Remove</button> <button onClick={() => setDelId(null)} className="text-xs text-slate-500">Keep</button></>
+                        : <><button onClick={() => setForm({ ...blank, ...o })} className="text-xs text-indigo-600 mr-2">Edit</button><button onClick={() => setDelId(o.id)} className="text-xs text-red-500">Remove</button></>}
+                    </td>
+                  </tr>); })}
+              </tbody>
+              <tfoot><tr className="bg-slate-50 font-bold">
+                <td className="px-2 py-2">{inYear.length} people in {year}</td><td className="px-2 text-right">{gbp0(t.now)}<div className="text-[10px] font-normal text-slate-500">now</div></td><td/>
+                <td className="px-2 text-right">{inYear.reduce((s, o) => s + soMonths(o, year), 0)}</td><td className="px-2 text-right">{gbp0(yearTotal)}</td><td/></tr></tfoot>
+            </table>
+          </div>)}
+      </div>}
+    </div>
+  );
+}
+
 // ─── Supabase DB helper ───────────────────────────────────────────────────────
 // Data lives in table app_data, which the browser cannot read or write directly.
 // All access goes through server functions (supabase/lockdown.sql): rota_public,
@@ -1174,6 +1295,7 @@ function App() {
   const [fbQuestions,   setFbQuestions]   = useState(FB_BLANK);
   const [donors,        setDonors]        = useState([]);
   const [poster,        setPoster]        = useState({});
+  const [standingOrders, setStandingOrders] = useState([]);
   const [prasadham,     setPrasadham]     = useState([]);
   const [priests,       setPriests]       = useState([]);
   const [hundi,         setHundi]         = useState([]);
@@ -1201,6 +1323,7 @@ function App() {
   const upFbQuestions  = v => { setFbQuestions(v);  DB.set("rota-fbquestions",  v); };
   const upDonors       = v => { setDonors(v);       DB.set("rota-donors",       v); };
   const upPoster       = v => { setPoster(v);       DB.set("rota-poster",       v); };
+  const upStandingOrders = v => { setStandingOrders(v); DB.set("rota-standingorders", v); };
   const upPrasadham    = v => { setPrasadham(v);    DB.set("rota-prasadham",    v); };
   const upHundi        = v => { setHundi(v);        DB.set("rota-hundi",        v); };
   const upBudgets      = v => { setBudgets(v);      DB.set("rota-budgets",      v); };
@@ -1248,6 +1371,7 @@ function App() {
     setFbQuestions(LS.get("rota-fbquestions", FB_BLANK));
     setDonors(LS.get("rota-donors", []));
     setPoster(LS.get("rota-poster", {}));
+    setStandingOrders(LS.get("rota-standingorders", []));
         setDbLoaded(true);
         return;
       }
@@ -1288,6 +1412,7 @@ function App() {
         setFbQuestions(g("rota-fbquestions", FB_BLANK));
         setDonors(g("rota-donors", []));
         setPoster(g("rota-poster", {}));
+        setStandingOrders(g("rota-standingorders", []));
   };
 
   // ── Stay in sync with other devices ───────────────────────────────────────
@@ -1299,7 +1424,7 @@ function App() {
     const setters = { "rota-acts":setActs, "rota-members":setMembers, "rota-rotas":setRotas, "rota-specials":setSpec,
       "rota-registers":setRegs, "rota-regentries":setRegEntries, "rota-sheets":setRotaSheets, "rota-offers":setGeneralOffers,
       "rota-cash":setCashInHand, "rota-sevas":setServices, "rota-sponsorships":setSponsorships, "rota-inventory":setInventory,
-      "rota-itineraries":setItineraries, "rota-prasadham":setPrasadham, "rota-hundi":setHundi, "rota-budgets":setBudgets, "rota-priests":setPriests, "rota-fbquestions":setFbQuestions, "rota-donors":setDonors, "rota-poster":setPoster };
+      "rota-itineraries":setItineraries, "rota-prasadham":setPrasadham, "rota-hundi":setHundi, "rota-budgets":setBudgets, "rota-priests":setPriests, "rota-fbquestions":setFbQuestions, "rota-donors":setDonors, "rota-poster":setPoster, "rota-standingorders":setStandingOrders };
     let busy = false;
     const refresh = async () => {
       if (busy || document.visibilityState !== "visible" || DB.pending > 0 || !DB.token) return;
@@ -1574,7 +1699,7 @@ function App() {
             </div>
           </div>
         )}
-        {subTab==="Dashboard"    && <Dashboard generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries} fbQuestions={fbQuestions} sevas={sevas}/>}
+        {subTab==="Dashboard"    && <Dashboard generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries} fbQuestions={fbQuestions} sevas={sevas} standingOrders={standingOrders}/>}
         {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries}/>}
         {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
@@ -1582,10 +1707,10 @@ function App() {
         {subTab==="Temple Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
         {subTab==="Feedback"        && <VolunteerFeedback fb={fbQuestions} specials={specials} itineraries={itineraries} showToast={showToast}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
-        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors} poster={poster} upPoster={upPoster}/>}
+        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors} poster={poster} upPoster={upPoster} standingOrders={standingOrders} upStandingOrders={upStandingOrders}/>}
         {subTab==="Rota Sheet"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
         {subTab==="Settings"     && <Settings config={config} upConfig={upConfig} showToast={showToast}
-    allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors,poster}}/>}
+    allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors,poster,standingOrders}}/>}
       </main>
 
       {/* ── Mobile bottom nav — hidden on desktop ── */}
@@ -2173,7 +2298,7 @@ function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
 }
 
 function Dashboard({ allSlots, rotas, members, activities, config, setTab, sponsorships=[], prasadham=[], priests=[], rotaSheets=[],
-                     generalOffers=[], hundi=[], budgets=[], cashInHand={}, itineraries=[], fbQuestions=FB_BLANK, sevas=[] }) {
+                     generalOffers=[], hundi=[], budgets=[], cashInHand={}, itineraries=[], fbQuestions=FB_BLANK, sevas=[], standingOrders=[] }) {
   // Feedback scores (admins; from the server)
   const [fbItems, setFbItems] = useState(null);
   const [fbPeriod, setFbPeriod] = useState("3");
@@ -2269,7 +2394,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const activeSp = spons.filter(x => x.st.status === "Active" || x.st.status === "Upcoming");
   const activeSpAmt = activeSp.reduce((t,x) => t + amt(x.d), 0);
   const yrBudgets = budgets.filter(b => b.year === yr);
-  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas);
+  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas, standingOrders);
   const budgetCostT = yrBudgets.reduce((t,b) => t + budgetCost(b), 0);
   const budgetGot   = yrBudgets.reduce((t,b) => t + ((funding[b.id]||{}).total || 0), 0);
   const bookingsMonth = generalOffers.filter(o => isBooking(o) && o.status === "accepted" && String(o.date||"").slice(0,7) === todayStr.slice(0,7));
@@ -2482,12 +2607,16 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
 
       {/* ── Temple ── */}
       <DashSection title="Temple">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 md:gap-3">
           <Kpi label="Sponsorships" value={activeSp.length} onClick={()=>openMD("sponsorships")}
             sub={"active or upcoming · " + gbp0(activeSpAmt)}/>
           <Kpi label={"Budgets " + yr} value={budgetCostT ? Math.round(budgetGot / budgetCostT * 100) + "%" : "—"}
             tone={budgetCostT && budgetGot >= budgetCostT ? "green" : "amber"} bar={budgetCostT ? Math.max(budgetGot / budgetCostT, 0.02) : null}
             onClick={()=>openMD("finance")} sub={budgetCostT ? gbp0(budgetGot) + " of " + gbp0(budgetCostT) + " funded" : "No budgets set"}/>
+          {(() => { const t = soTrend(standingOrders), yt = standingOrders.reduce((s, o) => s + soMonths(o, yr) * soAmt(o), 0);
+            return <Kpi label="Standing orders" onClick={()=>openMD("finance")} tone={t.dir === "down" ? "amber" : "green"}
+              value={<>{gbp0(t.now)}<span className="text-xs font-semibold text-slate-500">/month</span> <span className={"text-base " + (t.dir === "up" ? "text-emerald-600" : t.dir === "down" ? "text-red-600" : "text-slate-400")} title="Compared with last month">{t.dir === "up" ? "▲" : t.dir === "down" ? "▼" : "▬"}</span></>}
+              sub={<>{t.donors} {t.donors === 1 ? "person" : "people"} · {gbp0(yt)} in {yr}<br/><SoTrend t={t} small/></>}/>; })()}
           <Kpi label="Pooja bookings" value={bookingsMonth.length} onClick={()=>openMD("bookings")}
             sub={"accepted for " + today.toLocaleDateString("en-GB",{month:"long"}) + (pendingBookings ? " · " + pendingBookings + " waiting" : "")}/>
           <Kpi label="Prasadham planned" value={nextPrasadham + " / " + next8.length} tone={nextPrasadham === next8.length ? "green" : "amber"}
@@ -6163,7 +6292,7 @@ const MD_SECTIONS = [
   { key:"posters",      label:"🖼 Posters",         desc:"Thank-you poster" },
 ];
 
-function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions, donors=[], upDonors, poster={}, upPoster }) {
+function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions, donors=[], upDonors, poster={}, upPoster, standingOrders=[], upStandingOrders }) {
   const [section, setSection] = useState(() => { const s0 = MD_START.section || "members"; MD_START.section = null; return s0; });
   return (
     <div className="space-y-5">
@@ -6195,7 +6324,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="activities"   && <MDActivities  activities={activities} upActs={upActs} members={members} showToast={showToast}/>}
       {section==="registers"    && <MDRegisters   registers={registers} upRegs={upRegs} regEntries={regEntries} members={members} showToast={showToast}/>}
       {section==="cash"         && <MDCashInHand  cashInHand={cashInHand} upCashInHand={upCashInHand} rotaSheets={rotaSheets} showToast={showToast}/>}
-      {section==="finance"      && <MDFinance      rotaSheets={rotaSheets} hundi={hundi} upHundi={upHundi} showToast={showToast} generalOffers={generalOffers} budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} config={config} sevas={sevas}/>}
+      {section==="finance"      && <MDFinance      rotaSheets={rotaSheets} hundi={hundi} upHundi={upHundi} showToast={showToast} generalOffers={generalOffers} budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} config={config} sevas={sevas} standingOrders={standingOrders} upStandingOrders={upStandingOrders}/>}
       {section==="services"        && <MDServices        sevas={sevas} upServices={upServices} showToast={showToast}/>}
       {section==="sponsorships" && <MDSponsorships sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast} sevas={sevas} budgets={budgets} config={config} donors={donors} upDonors={upDonors}/>}
       {section==="inventory"    && <MDInventory    inventory={inventory} upInventory={upInventory} showToast={showToast}/>}
@@ -6283,7 +6412,7 @@ const serviceBudgetCat = sv => sv && sv.budgetCat !== undefined ? sv.budgetCat :
 // Everything that counts towards each budget: sponsorships linked to it (whole budget
 // or one line), and service donations on closed Rota Sheets (yearly budget of that
 // year, the first line of the service's category). by[budgetId] = { total, rows, lines:{lineId: £} }
-function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas = []) {
+function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas = [], standingOrders = []) {
   const by = {};
   const put = (budgetId, lineId, row) => {
     const f = by[budgetId] = by[budgetId] || { total:0, rows:[], lines:{} };
@@ -6304,6 +6433,13 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
     const line = (b.lines || []).find(l => l.cat === cat);
     put(b.id, line ? line.id : "", { donor:dn.name || "—", item:dn.purpose || "Service", amount:amt, source:"Rota Sheet", first: dn.date || localDay(new Date(sh.date)) });
   }));
+  // Standing orders: each month gone by (this month included) counts for that year
+  const nowYm = localDay(new Date()).slice(0, 7);
+  budgets.filter(b => b.kind === "yearly").forEach(b => {
+    const line = (b.lines || []).find(l => l.cat === "Running expenses");
+    standingOrders.forEach(o => { const n = soMonths(o, b.year, nowYm), amt = soAmt(o);
+      if (n) put(b.id, line ? line.id : "", { donor:o.name, item:"Standing order · " + n + " month" + (n === 1 ? "" : "s") + " × " + gbpRate(amt), amount:n * amt, source:"Standing order", first:(o.from || "") + "-01" }); });
+  });
   return by;
 }
 const lineName = l => l.cat + (l.label ? " — " + l.label : "");
@@ -6380,14 +6516,14 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
   );
 }
 
-function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorships, specials = [], rotaSheets = [], hundi = [], config = {}, showToast, sevas = [] }) {
+function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorships, specials = [], rotaSheets = [], hundi = [], config = {}, showToast, sevas = [], standingOrders = [] }) {
   const thisYear = new Date().getFullYear();
   const years = [...new Set([thisYear, thisYear + 1, ...budgets.map(b => b.year)])].sort();
   const [year, setYear] = useState(thisYear);
   const [form, setForm] = useState(null);
   const [open, setOpen] = useState(null);
   const [delId, setDelId] = useState(null);
-  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas);
+  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas, standingOrders);
   const list = budgets.filter(b => b.year === year).sort((a, b) => a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1);
   const cost = list.reduce((t, b) => t + budgetCost(b), 0);
   const got = list.reduce((t, b) => t + ((funding[b.id] || {}).total || 0), 0);
@@ -6644,7 +6780,7 @@ function HundiCollections({ hundi, upHundi, showToast, shown }) {
   );
 }
 
-function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=[], budgets=[], upBudgets, sponsorships=[], upSponsorships, specials=[], config={}, sevas=[] }) {
+function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=[], budgets=[], upBudgets, sponsorships=[], upSponsorships, specials=[], config={}, sevas=[], standingOrders=[], upStandingOrders }) {
   var closed = rotaSheets.filter(function(s){return s.status==="closed";});
   var [filterMonth, setFilterMonth] = React.useState("all");
 
@@ -6704,7 +6840,8 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
   var running = 0;
 
   var hundiPanel = <HundiCollections hundi={hundi} upHundi={upHundi} showToast={showToast} shown={hundiShown}/>;
-  var budgetPanel = <BudgetsPanel budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} rotaSheets={rotaSheets} hundi={hundi} config={config} showToast={showToast} sevas={sevas}/>;
+  var budgetPanel = <><BudgetsPanel budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} rotaSheets={rotaSheets} hundi={hundi} config={config} showToast={showToast} sevas={sevas} standingOrders={standingOrders}/>
+    <StandingOrdersPanel list={standingOrders} upList={upStandingOrders} showToast={showToast}/></>;
   if (closed.length === 0 && hundi.length === 0) return (
     <div className="space-y-5">
       {budgetPanel}
@@ -10400,6 +10537,7 @@ function DataToolsPanel({ showToast, allData }) {
     "rota-fbquestions":  allData.fbQuestions,
     "rota-donors":       allData.donors,
     "rota-poster":       allData.poster,
+    "rota-standingorders": allData.standingOrders,
   };
 
   const migrate = async () => {
