@@ -8742,7 +8742,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   };
   const linked = sponsorsOn(s.date, sponsorships, rotaSheets);
   const sponsors = linked.length
-    ? linked.map(d => esc(d.donor) + " <i>(" + esc(d.area) + ")</i>" + (sankalpamText(d) ? " — " + esc(sankalpamText(d)) : ""))
+    ? linked.map(d => esc(d.donor) + " <i>(" + esc(d.area) + ")</i>")
     : (s.sponsors ? [esc(s.sponsors)] : []);
   const regRow = (name, r, n) => "<tr><td><b>" + name + "</b></td><td>" + range(r, n) + "</td><td class='n'>" + (parseInt(n) || 0) + "</td><td class='n'>" + gbp(r.cashAmount) + "</td><td class='n'>" + gbp(r.sumupAmount) + "</td><td class='n'>" + gbp(r.onlineAmount) + "</td><td class='n'><b>" + gbp(r.amount) + "</b></td></tr>";
   const donors = db.donors || [], payees = ev.payees || [];
@@ -10114,7 +10114,6 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
                             {activeSpons.map(sp => (
                               <span key={sp.id} className="bg-amber-50 border border-amber-200 text-amber-800 text-xs px-2 py-1 rounded-lg font-medium">
                                 {sp.donor} <span className="text-amber-500">· {sp.area}</span>
-                                {sankalpamText(sp) && <span className="block text-[11px] text-amber-700 font-normal">🙏 {sankalpamText(sp)}</span>}
                               </span>
                             ))}
                           </div>
