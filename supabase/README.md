@@ -9,6 +9,7 @@ Run each file in Supabase → SQL Editor → New query → paste the whole file 
 3. `member-admin.sql` — admin is a tick-box on a member
 4. `pin-reset.sql` — Forgot PIN with security question + date of birth
 5. `save-permissions.sql` — who may save which data
+5a. `sankalpam-private.sql` — gothram, nakshatram, family and donor contacts only for admins and Rota Leads
 6. `first-admin.sql` — lets the first admin in
 
 Then:
