@@ -1701,7 +1701,7 @@ function App() {
           </div>
         )}
         {subTab==="Dashboard"    && <Dashboard generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries} fbQuestions={fbQuestions} sevas={sevas} standingOrders={standingOrders}/>}
-        {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries}/>}
+        {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries} sponsorships={sponsorships} rotaSheets={rotaSheets}/>}
         {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
         {subTab==="Services"        && <VolunteerServices sevas={sevas} onBook={id => { BOOK_START.serviceId = id; setTab("Book Pooja"); window.scrollTo(0, 0); }}/>}
@@ -2179,12 +2179,16 @@ function AuthScreen({ authMode, setAuthMode, members, upMembers, config, onLogin
 
 
 // ─── Rota Calendar with Organisation sub-tab ─────────────────────────────────
-function RotaCalendarWithSettings({ allSlots, rotas, upRotas, members, activities, config, upConfig, specials, upSpecials, showToast, isAdmin, isRotaLead, currentUser, priests, prasadham, itineraries=[] }) {
+function RotaCalendarWithSettings({ allSlots, rotas, upRotas, members, activities, config, upConfig, specials, upSpecials, showToast, isAdmin, isRotaLead, currentUser, priests, prasadham, itineraries=[], sponsorships=[], rotaSheets=[] }) {
   return (
+    <div className="space-y-3 md:space-y-4">
+    {isRotaLead && !isAdmin && <NextRotaCard readOnly allSlots={allSlots} rotas={rotas} members={members} config={config} sponsorships={sponsorships}
+      prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries}/>}
     <RotaCalendar allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members}
       activities={activities} config={config} specials={specials} upSpecials={upSpecials}
       showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser}
       priests={priests} prasadham={prasadham} itineraries={itineraries}/>
+    </div>
   );
 }
 
@@ -2296,6 +2300,174 @@ function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
       {sub && <div className="text-[11px] md:text-xs text-slate-500 mt-1.5 leading-snug">{sub}</div>}
     </button>
   );
+}
+
+// ─── Next Rota card: admin Dashboard, and read-only on the Rota Lead's calendar ──
+function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, setTab = null, sponsorships = [], prasadham = [], priests = [], rotaSheets = [], itineraries = [], readOnly = false }) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const getName = id => members.find(m=>m.id===id)?.name||"—";
+  const go = () => { if (setTab && !readOnly) setTab("Rota Calendar"); };
+        const next = allSlots.find(s => new Date(s.date) >= today);
+        if (!next) return null;
+        const r = rotas[next.key] || {};
+        const d = new Date(next.date);
+        const diffDays = Math.floor((d - today) / 86400000);
+        const isThisWeek = diffDays < 7;
+        const lead = r.lead ? getName(r.lead) : null;
+        const secondaryNames = (r.secondary||[]).map(getName).filter(Boolean);
+        // Convert next.date (Date object) to YYYY-MM-DD string for comparison
+        const nd = next.date instanceof Date ? next.date : new Date(next.date);
+        const nextDateStr = nd.getFullYear() + "-" + String(nd.getMonth()+1).padStart(2,"0") + "-" + String(nd.getDate()).padStart(2,"0");
+        const bookedSponsors = sponsorsOn(nextDateStr, sponsorships, rotaSheets);
+        const prasadhamProvider = (function(){
+          var pid = r.prasadhamId;
+          var pv = pid ? prasadham.find(function(p){return p.id===pid;}) : null;
+          return pv ? pv.name : "";
+        })();
+        const priestName = (function(){
+          var pid = r.priestId;
+          if (!pid) { var def = priests.find(function(p){return p.isDefault;}); pid = def ? def.id : (priests[0]||{}).id; }
+          var pr = priests.find(function(p){return p.id===pid;});
+          return pr ? pr.name : "";
+        })();
+        // That day's pooja schedule (published), or a draft one waiting to be published
+        const dayIt = itineraryOn(itineraries, nextDateStr);
+        const poojaIt = dayIt && !isClosure(dayIt) ? dayIt : null;
+        const draftIt = dayIt ? null : itineraries.find(x => x.date === nextDateStr && !x.published && !isClosure(x)) || null;
+        const specialNames = allSlots.filter(s => s.isSpecial && ymdOf(s.date) === nextDateStr).map(s => s.label || s.tag).filter(Boolean);
+        const poojaTitle = (poojaIt && poojaIt.title) || specialNames[0] || "";
+        const usualStart = config.startTime || "";
+        const startT = (poojaIt && (poojaIt.time || ((poojaIt.items || []).find(x => x.time) || {}).time)) || usualStart;
+        const endT = addHours(startT, config.duration);
+        const timeText = startT ? fmt12(startT) + (endT ? "–" + fmt12(endT) : "") : "";
+        const timeChanged = !!(startT && usualStart && fmt12(startT) !== fmt12(usualStart));
+        const poojaItems = poojaIt ? (poojaIt.items || []).filter(x => x.name) : [];
+        const sankalpamSp = bookedSponsors.filter(sp => sankalpamText(sp));
+        const itemsBy = poojaItemsText(r, getName);
+        const prasCollect = prasadhamCollection(r, prasadham);
+        const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
+        // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
+        const sankalpamMsg = () => {
+          const L = ["🙏 *Sankalpam — " + dateLong + "*"];
+          if (poojaTitle) L.push("🕉 " + poojaTitle);
+          L.push("", (lead ? lead + ", please" : "Rota Lead, please") + " perform the Sankalpam for today's sponsors:", "");
+          bookedSponsors.forEach(sp => {
+            L.push("• " + (sp.donor || "—") + " (" + sp.area.replace(/ · service paid$/, "") + ")");
+            if (sp.gothram) L.push("   Gothram: " + sp.gothram);
+            if (sp.nakshatram) L.push("   Nakshatram: " + sp.nakshatram);
+            if (familyText(sp.family)) L.push("   Family: " + familyText(sp.family));
+          });
+          L.push("", "🙏 " + config.orgName);
+          return L.join("\n"); };
+        const dateLong = d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+        return (
+          <div className={"bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden " + (readOnly ? "" : "cursor-pointer hover:border-indigo-200 transition-colors")}
+            onClick={go}>
+            <div className="px-3 md:px-6 py-2 md:py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-800 text-sm md:text-base">📅 Next Rota</h2>
+              <div className="flex gap-2 flex-shrink-0">
+                <button onClick={function(e){
+                  e.stopPropagation();
+                  var lines = [];
+                  lines.push("📅 *"+dateLong+"*");
+                  if (poojaTitle) lines.push("🕉 "+poojaTitle);
+                  if (closedOn(itineraries, nextDateStr)) lines.push("🚫 Temple closed"+(dayIt.title ? " — "+dayIt.title : ""));
+                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+fmt12(usualStart)+") · "+config.location);
+                  else lines.push("🕐 "+timeText+" · "+config.location);
+                  if (poojaItems.length) {
+                    lines.push("");
+                    lines.push("📋 Order of service");
+                    poojaItems.forEach(function(x){ lines.push("• "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
+                  }
+                  lines.push("");
+                  if (lead)              lines.push("🎯 Rota Lead: "+lead);
+                  if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
+                  if (priestName)        lines.push("🔔 Priest: "+priestName);
+                  if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
+                  if (itemsBy)           lines.push("🛍 Pooja items collection: "+itemsBy);
+                  if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
+                  if (bookedSponsors.length>0) {
+                    lines.push("");
+                    lines.push("🤝 Sponsors");
+                    bookedSponsors.forEach(function(sp){ lines.push("• "+(sp.donor||"—")+" — "+sp.area.replace(/ · service paid$/,"")); });
+                    lines.push("");
+                    // Sankalpam details are sent to the Rota Lead separately, never to the group
+                    lines.push("🙏 Reminder: "+(lead ? lead+" (Rota Lead)" : "Rota Lead")+", please check today's sponsors and their Sankalpam details"
+                      +(sankalpamSp.length ? " — sent to you separately" : "")+", and include them in the Sankalpam.");
+                  }
+                  lines.push("");
+                  lines.push("🙏 "+config.orgName);
+                  var msg = encodeURIComponent(lines.join("\n"));
+                  window.open("https://wa.me/?text="+msg, "_blank");
+                }} className="bg-[#25D366] hover:bg-[#1EBE5A] text-white p-1.5 rounded-lg flex items-center" title="Share on WhatsApp" aria-label="Share on WhatsApp">
+                  <WhatsAppIcon className="w-4 h-4 md:w-5 md:h-5"/>
+                </button>
+                {!readOnly && <button onClick={e=>{e.stopPropagation();go();}} className="text-[11px] md:text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 md:px-3 py-1 md:py-1.5 rounded-lg hover:bg-indigo-100 font-medium">Calendar →</button>}
+              </div>
+            </div>
+            <div className={`px-3 md:px-6 py-3 md:py-5 flex items-start md:items-center gap-2.5 md:gap-5 ${isThisWeek?"bg-indigo-50 bg-opacity-50":""}`}>
+              <div className={`flex-shrink-0 w-11 md:w-16 rounded-xl md:rounded-2xl py-1.5 md:py-3 text-center ${isThisWeek?"bg-indigo-600":"bg-slate-100"}`}>
+                <div className={`text-lg md:text-2xl font-black leading-none ${isThisWeek?"text-white":"text-slate-700"}`}>{d.getDate()}</div>
+                <div className={`text-[10px] md:text-xs font-semibold mt-0.5 ${isThisWeek?"text-indigo-200":"text-slate-400"}`}>{d.toLocaleDateString("en-GB",{month:"short"})}</div>
+                <div className={`text-[10px] md:text-xs font-medium ${isThisWeek?"text-indigo-200":"text-slate-400"}`}>{d.toLocaleDateString("en-GB",{weekday:"short"})}</div>
+              </div>
+              <div className="flex-1 min-w-0 space-y-1 md:space-y-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold text-slate-800 text-sm md:text-base leading-tight">{poojaTitle ? "🕉 " + poojaTitle : next.label.replace(/^Week \d+ — /, "Weekly Pooja · ")}</span>
+                  {isThisWeek && <span className="text-[10px] md:text-xs bg-indigo-600 text-white px-1.5 md:px-2 py-0.5 rounded-full font-bold">This week</span>}
+                  {closedOn(itineraries, nextDateStr) ? <span className="text-[10px] md:text-xs bg-red-600 text-white px-1.5 md:px-2 py-0.5 rounded-full font-bold">🚫 Temple closed</span>
+                    : !lead && <span className="text-[10px] md:text-xs bg-red-100 text-red-600 px-1.5 md:px-2 py-0.5 rounded-full font-semibold">⚠ No lead</span>}
+                </div>
+                {!closedOn(itineraries, nextDateStr) && timeText && (
+                  <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-xs md:text-sm">
+                    {timeChanged
+                      ? <span className="bg-amber-100 border border-amber-300 text-amber-900 rounded-md px-1.5 py-px font-bold">⏰ New time: {timeText} <span className="font-normal">(usually {fmt12(usualStart)})</span></span>
+                      : <span className="text-slate-600">🕐 {timeText}</span>}
+                    <span className="text-slate-400 text-[11px] md:text-xs truncate">📍 {config.location}</span>
+                  </div>)}
+                {poojaItems.length > 0 && (
+                  <div className="text-[11px] md:text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 truncate md:whitespace-normal" title={poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}>
+                    <b>Order:</b> {poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}
+                  </div>)}
+                {draftIt && !readOnly && (
+                  <div className="text-[11px] md:text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                    📝 “{draftIt.title}” is a <b>draft</b> — publish it in Admin → 🕉️ Event Schedule.
+                  </div>)}
+                <div className="grid grid-cols-[auto,1fr] md:flex md:flex-wrap gap-x-2 md:gap-x-6 gap-y-0.5 md:gap-y-1.5 text-xs md:text-sm items-baseline">
+                  {[
+                    ["🎯", "Lead", "Rota Lead", lead ? <span className="font-semibold text-emerald-700">{lead}</span>
+                      : closedOn(itineraries, nextDateStr) ? <span className="text-slate-400">Not needed — temple closed</span>
+                      : <span className="font-semibold text-red-400">Not assigned</span>],
+                    ["🟣", "Secondary", "Secondary", secondaryNames.length > 0 ? <span className="font-semibold text-violet-700">{secondaryNames.join(", ")}</span> : <span className="text-slate-400">None assigned</span>],
+                    ["🤝", "Sponsors", "Sponsors", bookedSponsors.length > 0
+                      ? <span className="text-emerald-800">{bookedSponsors.map((sp,i) => <span key={i}>{i ? ", " : ""}<b>{sp.donor}</b> <span className="text-emerald-600">({sp.area.replace(/ · service paid$/,"")})</span></span>)}</span>
+                      : <span className="text-slate-400">None booked</span>],
+                    priestName && ["🔔", "Priest", "Priest", <span className="font-semibold text-indigo-700">{priestName}</span>],
+                    prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
+                    itemsBy && ["🛍", "Pooja items", "Pooja items collection", <span className="font-semibold text-slate-700">{itemsBy}</span>],
+                    prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
+                  ].filter(Boolean).map(([ic, short, long, val]) => (
+                    <React.Fragment key={long}>
+                      <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>
+                      <span className="min-w-0 md:hidden">{val}</span>
+                      <span className="hidden md:flex items-center gap-2"><span className="text-slate-400 text-xs font-medium">{ic} {long}</span>{val}</span>
+                    </React.Fragment>))}
+                </div>
+                {bookedSponsors.length > 0 && (
+                  <div className="text-[11px] md:text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 flex items-start gap-2">
+                    <span className="flex-1 min-w-0">🙏 <b>Sankalpam:</b> {sankalpamSp.length
+                      ? sankalpamSp.map(sp => sp.donor + " (" + sankalpamText(sp) + ")").join("; ")
+                      : <span className="text-amber-700">no gothram or family details — sponsors' names only</span>}</span>
+                    <button onClick={e => { e.stopPropagation(); window.open("https://wa.me/" + leadPhone + "?text=" + encodeURIComponent(sankalpamMsg()), "_blank"); }}
+                      className="flex-shrink-0 bg-[#25D366] hover:bg-[#1EBE5A] text-white rounded-md px-2 py-0.5 font-bold flex items-center gap-1 whitespace-nowrap"
+                      title={leadPhone ? "Send the Sankalpam details to " + (lead || "the Rota Lead") + " on WhatsApp" : "Send the Sankalpam details on WhatsApp"}>
+                      <WhatsAppIcon className="w-3.5 h-3.5"/>{leadPhone ? "Send to " + (lead || "Rota Lead").split(" ")[0] : "Send"}</button>
+                  </div>)}
+              </div>
+              {!readOnly && <span className="hidden md:inline text-slate-300 text-xl flex-shrink-0">›</span>}
+            </div>
+          </div>
+        );
 }
 
 function Dashboard({ allSlots, rotas, members, activities, config, setTab, sponsorships=[], prasadham=[], priests=[], rotaSheets=[],
@@ -2421,169 +2593,8 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   return (
     <div className="space-y-6 max-w-5xl">
       {/* ── 1. NEXT ROTA ── */}
-      {(() => {
-        const next = allSlots.find(s => new Date(s.date) >= today);
-        if (!next) return null;
-        const r = rotas[next.key] || {};
-        const d = new Date(next.date);
-        const diffDays = Math.floor((d - today) / 86400000);
-        const isThisWeek = diffDays < 7;
-        const lead = r.lead ? getName(r.lead) : null;
-        const secondaryNames = (r.secondary||[]).map(getName).filter(Boolean);
-        // Convert next.date (Date object) to YYYY-MM-DD string for comparison
-        const nd = next.date instanceof Date ? next.date : new Date(next.date);
-        const nextDateStr = nd.getFullYear() + "-" + String(nd.getMonth()+1).padStart(2,"0") + "-" + String(nd.getDate()).padStart(2,"0");
-        const bookedSponsors = sponsorsOn(nextDateStr, sponsorships, rotaSheets);
-        const prasadhamProvider = (function(){
-          var pid = r.prasadhamId;
-          var pv = pid ? prasadham.find(function(p){return p.id===pid;}) : null;
-          return pv ? pv.name : "";
-        })();
-        const priestName = (function(){
-          var pid = r.priestId;
-          if (!pid) { var def = priests.find(function(p){return p.isDefault;}); pid = def ? def.id : (priests[0]||{}).id; }
-          var pr = priests.find(function(p){return p.id===pid;});
-          return pr ? pr.name : "";
-        })();
-        // That day's pooja schedule (published), or a draft one waiting to be published
-        const dayIt = itineraryOn(itineraries, nextDateStr);
-        const poojaIt = dayIt && !isClosure(dayIt) ? dayIt : null;
-        const draftIt = dayIt ? null : itineraries.find(x => x.date === nextDateStr && !x.published && !isClosure(x)) || null;
-        const specialNames = allSlots.filter(s => s.isSpecial && ymdOf(s.date) === nextDateStr).map(s => s.label || s.tag).filter(Boolean);
-        const poojaTitle = (poojaIt && poojaIt.title) || specialNames[0] || "";
-        const usualStart = config.startTime || "";
-        const startT = (poojaIt && (poojaIt.time || ((poojaIt.items || []).find(x => x.time) || {}).time)) || usualStart;
-        const endT = addHours(startT, config.duration);
-        const timeText = startT ? fmt12(startT) + (endT ? "–" + fmt12(endT) : "") : "";
-        const timeChanged = !!(startT && usualStart && fmt12(startT) !== fmt12(usualStart));
-        const poojaItems = poojaIt ? (poojaIt.items || []).filter(x => x.name) : [];
-        const sankalpamSp = bookedSponsors.filter(sp => sankalpamText(sp));
-        const itemsBy = poojaItemsText(r, getName);
-        const prasCollect = prasadhamCollection(r, prasadham);
-        const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
-        // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
-        const sankalpamMsg = () => {
-          const L = ["🙏 *Sankalpam — " + dateLong + "*"];
-          if (poojaTitle) L.push("🕉 " + poojaTitle);
-          L.push("", (lead ? lead + ", please" : "Rota Lead, please") + " perform the Sankalpam for today's sponsors:", "");
-          bookedSponsors.forEach(sp => {
-            L.push("• " + (sp.donor || "—") + " (" + sp.area.replace(/ · service paid$/, "") + ")");
-            if (sp.gothram) L.push("   Gothram: " + sp.gothram);
-            if (sp.nakshatram) L.push("   Nakshatram: " + sp.nakshatram);
-            if (familyText(sp.family)) L.push("   Family: " + familyText(sp.family));
-          });
-          L.push("", "🙏 " + config.orgName);
-          return L.join("\n"); };
-        const dateLong = d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-        return (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden cursor-pointer hover:border-indigo-200 transition-colors"
-            onClick={()=>setTab("Rota Calendar")}>
-            <div className="px-3 md:px-6 py-2 md:py-4 border-b border-slate-100 flex items-center justify-between gap-2">
-              <h2 className="font-semibold text-slate-800 text-sm md:text-base">📅 Next Rota</h2>
-              <div className="flex gap-2 flex-shrink-0">
-                <button onClick={function(e){
-                  e.stopPropagation();
-                  var lines = [];
-                  lines.push("📅 *"+dateLong+"*");
-                  if (poojaTitle) lines.push("🕉 "+poojaTitle);
-                  if (closedOn(itineraries, nextDateStr)) lines.push("🚫 Temple closed"+(dayIt.title ? " — "+dayIt.title : ""));
-                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+fmt12(usualStart)+") · "+config.location);
-                  else lines.push("🕐 "+timeText+" · "+config.location);
-                  if (poojaItems.length) {
-                    lines.push("");
-                    lines.push("📋 Order of service");
-                    poojaItems.forEach(function(x){ lines.push("• "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
-                  }
-                  lines.push("");
-                  if (lead)              lines.push("🎯 Rota Lead: "+lead);
-                  if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
-                  if (priestName)        lines.push("🔔 Priest: "+priestName);
-                  if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
-                  if (itemsBy)           lines.push("🛍 Pooja items collection: "+itemsBy);
-                  if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
-                  if (bookedSponsors.length>0) {
-                    lines.push("");
-                    lines.push("🤝 Sponsors");
-                    bookedSponsors.forEach(function(sp){ lines.push("• "+(sp.donor||"—")+" — "+sp.area.replace(/ · service paid$/,"")); });
-                    lines.push("");
-                    // Sankalpam details are sent to the Rota Lead separately, never to the group
-                    lines.push("🙏 Reminder: "+(lead ? lead+" (Rota Lead)" : "Rota Lead")+", please check today's sponsors and their Sankalpam details"
-                      +(sankalpamSp.length ? " — sent to you separately" : "")+", and include them in the Sankalpam.");
-                  }
-                  lines.push("");
-                  lines.push("🙏 "+config.orgName);
-                  var msg = encodeURIComponent(lines.join("\n"));
-                  window.open("https://wa.me/?text="+msg, "_blank");
-                }} className="bg-[#25D366] hover:bg-[#1EBE5A] text-white p-1.5 rounded-lg flex items-center" title="Share on WhatsApp" aria-label="Share on WhatsApp">
-                  <WhatsAppIcon className="w-4 h-4 md:w-5 md:h-5"/>
-                </button>
-                <button onClick={e=>{e.stopPropagation();setTab("Rota Calendar");}} className="text-[11px] md:text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 md:px-3 py-1 md:py-1.5 rounded-lg hover:bg-indigo-100 font-medium">Calendar →</button>
-              </div>
-            </div>
-            <div className={`px-3 md:px-6 py-3 md:py-5 flex items-start md:items-center gap-2.5 md:gap-5 ${isThisWeek?"bg-indigo-50 bg-opacity-50":""}`}>
-              <div className={`flex-shrink-0 w-11 md:w-16 rounded-xl md:rounded-2xl py-1.5 md:py-3 text-center ${isThisWeek?"bg-indigo-600":"bg-slate-100"}`}>
-                <div className={`text-lg md:text-2xl font-black leading-none ${isThisWeek?"text-white":"text-slate-700"}`}>{d.getDate()}</div>
-                <div className={`text-[10px] md:text-xs font-semibold mt-0.5 ${isThisWeek?"text-indigo-200":"text-slate-400"}`}>{d.toLocaleDateString("en-GB",{month:"short"})}</div>
-                <div className={`text-[10px] md:text-xs font-medium ${isThisWeek?"text-indigo-200":"text-slate-400"}`}>{d.toLocaleDateString("en-GB",{weekday:"short"})}</div>
-              </div>
-              <div className="flex-1 min-w-0 space-y-1 md:space-y-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-bold text-slate-800 text-sm md:text-base leading-tight">{poojaTitle ? "🕉 " + poojaTitle : next.label.replace(/^Week \d+ — /, "Weekly Pooja · ")}</span>
-                  {isThisWeek && <span className="text-[10px] md:text-xs bg-indigo-600 text-white px-1.5 md:px-2 py-0.5 rounded-full font-bold">This week</span>}
-                  {closedOn(itineraries, nextDateStr) ? <span className="text-[10px] md:text-xs bg-red-600 text-white px-1.5 md:px-2 py-0.5 rounded-full font-bold">🚫 Temple closed</span>
-                    : !lead && <span className="text-[10px] md:text-xs bg-red-100 text-red-600 px-1.5 md:px-2 py-0.5 rounded-full font-semibold">⚠ No lead</span>}
-                </div>
-                {!closedOn(itineraries, nextDateStr) && timeText && (
-                  <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-xs md:text-sm">
-                    {timeChanged
-                      ? <span className="bg-amber-100 border border-amber-300 text-amber-900 rounded-md px-1.5 py-px font-bold">⏰ New time: {timeText} <span className="font-normal">(usually {fmt12(usualStart)})</span></span>
-                      : <span className="text-slate-600">🕐 {timeText}</span>}
-                    <span className="text-slate-400 text-[11px] md:text-xs truncate">📍 {config.location}</span>
-                  </div>)}
-                {poojaItems.length > 0 && (
-                  <div className="text-[11px] md:text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 truncate md:whitespace-normal" title={poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}>
-                    <b>Order:</b> {poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}
-                  </div>)}
-                {draftIt && (
-                  <div className="text-[11px] md:text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
-                    📝 “{draftIt.title}” is a <b>draft</b> — publish it in Admin → 🕉️ Event Schedule.
-                  </div>)}
-                <div className="grid grid-cols-[auto,1fr] md:flex md:flex-wrap gap-x-2 md:gap-x-6 gap-y-0.5 md:gap-y-1.5 text-xs md:text-sm items-baseline">
-                  {[
-                    ["🎯", "Lead", "Rota Lead", lead ? <span className="font-semibold text-emerald-700">{lead}</span>
-                      : closedOn(itineraries, nextDateStr) ? <span className="text-slate-400">Not needed — temple closed</span>
-                      : <span className="font-semibold text-red-400">Not assigned</span>],
-                    ["🟣", "Secondary", "Secondary", secondaryNames.length > 0 ? <span className="font-semibold text-violet-700">{secondaryNames.join(", ")}</span> : <span className="text-slate-400">None assigned</span>],
-                    ["🤝", "Sponsors", "Sponsors", bookedSponsors.length > 0
-                      ? <span className="text-emerald-800">{bookedSponsors.map((sp,i) => <span key={i}>{i ? ", " : ""}<b>{sp.donor}</b> <span className="text-emerald-600">({sp.area.replace(/ · service paid$/,"")})</span></span>)}</span>
-                      : <span className="text-slate-400">None booked</span>],
-                    priestName && ["🔔", "Priest", "Priest", <span className="font-semibold text-indigo-700">{priestName}</span>],
-                    prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
-                    itemsBy && ["🛍", "Pooja items", "Pooja items collection", <span className="font-semibold text-slate-700">{itemsBy}</span>],
-                    prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
-                  ].filter(Boolean).map(([ic, short, long, val]) => (
-                    <React.Fragment key={long}>
-                      <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>
-                      <span className="min-w-0 md:hidden">{val}</span>
-                      <span className="hidden md:flex items-center gap-2"><span className="text-slate-400 text-xs font-medium">{ic} {long}</span>{val}</span>
-                    </React.Fragment>))}
-                </div>
-                {bookedSponsors.length > 0 && (
-                  <div className="text-[11px] md:text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 flex items-start gap-2">
-                    <span className="flex-1 min-w-0">🙏 <b>Sankalpam:</b> {sankalpamSp.length
-                      ? sankalpamSp.map(sp => sp.donor + " (" + sankalpamText(sp) + ")").join("; ")
-                      : <span className="text-amber-700">no gothram or family details — sponsors' names only</span>}</span>
-                    <button onClick={e => { e.stopPropagation(); window.open("https://wa.me/" + leadPhone + "?text=" + encodeURIComponent(sankalpamMsg()), "_blank"); }}
-                      className="flex-shrink-0 bg-[#25D366] hover:bg-[#1EBE5A] text-white rounded-md px-2 py-0.5 font-bold flex items-center gap-1 whitespace-nowrap"
-                      title={leadPhone ? "Send the Sankalpam details to " + (lead || "the Rota Lead") + " on WhatsApp" : "Send the Sankalpam details on WhatsApp"}>
-                      <WhatsAppIcon className="w-3.5 h-3.5"/>{leadPhone ? "Send to " + (lead || "Rota Lead").split(" ")[0] : "Send"}</button>
-                  </div>)}
-              </div>
-              <span className="hidden md:inline text-slate-300 text-xl flex-shrink-0">›</span>
-            </div>
-          </div>
-        );
-      })()}
+      <NextRotaCard allSlots={allSlots} rotas={rotas} members={members} config={config} setTab={setTab} sponsorships={sponsorships}
+        prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries}/>
 
       {/* ── Needs attention ── */}
       <DashSection title="Needs attention · next 3 months">
