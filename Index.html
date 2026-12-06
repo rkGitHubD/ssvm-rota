@@ -8171,8 +8171,10 @@ function WaPdfButton({ make, text, showToast, small = false }) {
 // "SSVM Rota Report 06-12-26" (a file name can't contain "/")
 const reportName = (sh, config) => { const d = String((sh || {}).date || "").slice(0, 10).split("-");
   return ((config || {}).orgName || "SSVM") + " Rota Report" + (d.length === 3 ? " " + d[2] + "-" + d[1] + "-" + d[0].slice(2) : ""); };
-const sheetWaText = (sh, config) => (config.fullName || config.orgName || "") + " — Rota Report " +
-  (sh.date ? new Date(sh.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) : "");
+const sheetWaText = (sh, config) => { const d = String((sh || {}).date || "").slice(0, 10);
+  const x = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + "T12:00:00") : null;
+  return ((config || {}).orgName || "SSVM") + " Rota Report" + (x ? " " + String(x.getDate()).padStart(2, "0") + "-"
+    + x.toLocaleDateString("en-GB", { month: "short" }).slice(0, 3) + "-" + String(x.getFullYear()).slice(2) : ""); };
 
 // ─── Generate a year's rota ──────────────────────────────────────────────────
 // Rules are kept in Settings (config.rotaRules) so they are the same next time:
