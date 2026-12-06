@@ -6006,9 +6006,13 @@ function DonorBook({ donors = [], upDonors, sponsorships = [], upSponsorships, s
   const [form, setForm] = useState(null);
   const [delId, setDelId] = useState(null);
   const uses = name => sponsorships.reduce((t, a) => t + (a.donations || []).filter(d => donorKeyOf(d.donor) === donorKeyOf(name)).length, 0);
-  const rows = donors.filter(d => !q || [d.name, d.gothram, familyText(d.family), d.contact].join(" ").toLowerCase().includes(q.toLowerCase()))
+  const [all, setAll] = useState(false);
+  const todayD = localDay(new Date());
+  const sponsoring = new Set(sponsorships.flatMap(a => (a.donations || []).filter(d => (d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).some(x => x >= todayD)).map(d => donorKeyOf(d.donor))));
+  const hasSk = d => !!(d.gothram || d.nakshatram || cleanFamily(d.family).length);
+  const mainList = donors.filter(d => sponsoring.has(donorKeyOf(d.name)) && hasSk(d));
+  const rows = (all ? donors : mainList).filter(d => !q || [d.name, d.gothram, familyText(d.family), d.contact].join(" ").toLowerCase().includes(q.toLowerCase()))
     .slice().sort((a, b) => a.name.localeCompare(b.name));
-  const withSk = donors.filter(d => d.gothram || d.nakshatram || cleanFamily(d.family).length).length;
   const ic = "border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
   const lbl = "text-xs font-semibold text-slate-600 flex flex-col gap-1";
   const save = () => {
@@ -6030,13 +6034,14 @@ function DonorBook({ donors = [], upDonors, sponsorships = [], upSponsorships, s
       <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 p-4 text-left flex-wrap">
         <span className="flex-1 min-w-[12rem]">
           <span className="font-bold text-slate-800">📇 Donors and Sankalpam details</span>
-          <span className="block text-xs text-slate-500">{donors.length} donors · {withSk} with Sankalpam details — used on the dashboard, WhatsApp message and Rota Sheet</span>
+          <span className="block text-xs text-slate-500">{mainList.length} sponsoring with Sankalpam details — used on the dashboard, WhatsApp message and Rota Sheet</span>
         </span>
         <span className={"text-xs font-bold px-3 py-1.5 rounded-lg " + (open ? "bg-slate-100 text-slate-600" : "bg-indigo-50 text-indigo-700 border border-indigo-200")}>{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
       {open && <div className="px-4 pb-4 space-y-3">
         <div className="flex gap-2 flex-wrap items-center">
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, gothram, family…" className={ic + " flex-1 min-w-[10rem]"}/>
+          <button onClick={() => setAll(!all)} className="text-xs font-semibold text-indigo-600 px-1">{all ? "Only sponsoring with details" : "Show all donors (" + donors.length + ")"}</button>
           {!form && <button onClick={() => setForm({ name: "", family: [] })} className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ Donor</button>}
         </div>
         {form && (
@@ -6054,7 +6059,7 @@ function DonorBook({ donors = [], upDonors, sponsorships = [], upSponsorships, s
               <button onClick={() => setForm(null)} className="text-xs text-slate-500 px-2">Cancel</button>
             </div>
           </div>)}
-        {rows.length === 0 ? <p className="text-sm text-slate-400 text-center py-3">No donors{q ? " match" : " yet"}.</p> : (
+        {rows.length === 0 ? <p className="text-sm text-slate-400 text-center py-3">{q ? "No donors match." : all ? "No donors yet." : "No current sponsors with Sankalpam details yet."}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[640px]">
               <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 uppercase tracking-wider">
