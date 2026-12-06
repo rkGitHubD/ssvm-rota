@@ -8748,7 +8748,13 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
   const sponsors = linked.length
     ? linked.map(d => esc(d.donor) + " (" + esc(d.area) + ")")
     : (s.sponsors ? [esc(s.sponsors)] : []);
-  const regRow = (name, r, n) => "<tr><td><b>" + name + "</b></td><td>" + range(r, n) + "</td><td class='n'>" + (parseInt(n) || 0) + "</td><td class='n'>" + gbp(r.cashAmount) + "</td><td class='n'>" + gbp(r.sumupAmount) + "</td><td class='n'>" + gbp(r.onlineAmount) + "</td><td class='n'><b>" + gbp(r.amount) + "</b></td></tr>";
+  // "3× £9.00" — how many paid that way, then the amount
+  const qty = (q, v) => (q > 0 ? "<span class='q'>" + q + "×</span> " : "") + gbp(v);
+  const regRow = (name, r, n, q) => { q = q || {};
+    return "<tr><td><b>" + name + "</b></td><td>" + range(r, n) + "</td><td class='n'>" + (parseInt(n) || 0) + "</td><td class='n'>" + qty(q.cash, r.cashAmount) + "</td><td class='n'>" + qty(q.sumup, r.sumupAmount) + "</td><td class='n'>" + qty(q.online, r.onlineAmount) + "</td><td class='n'><b>" + gbp(r.amount) + "</b></td></tr>"; };
+  const archPrice = at.dayType === "special" ? 5 : 3;
+  const archQ = { cash: Math.round(parseFloat(at.cashAmount || 0) / archPrice), sumup: Math.round(parseFloat(at.sumupAmount || 0) / archPrice), online: Math.round(parseFloat(at.onlineAmount || 0) / archPrice) };
+  const byPay = list => ({ cash: list.filter(d => (d.pay || "cash") === "cash").length, sumup: list.filter(d => d.pay === "sumup").length, online: list.filter(d => d.pay === "online").length });
   const donors = db.donors || [], payees = ev.payees || [];
   const inBy = { sumup: parseFloat(at.sumupAmount || 0) + parseFloat(db.sumupAmount || 0), online: parseFloat(at.onlineAmount || 0) + parseFloat(db.onlineAmount || 0) };
   // "Cash £x · Card £y · Online £z" for a list of donations or expenses
@@ -8772,6 +8778,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     + ".box table td{border-bottom:0;padding:2px 0 4px}"
     + ".dg{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.dc{border:1px solid #cbd5e1;border-radius:4px;text-align:center;padding:4px 2px 6px}"
     + ".dc .l{margin-bottom:1px}.dc .sub{font-size:8px}"
+    + ".q{color:#64748b;font-weight:normal;margin-right:2px}"
     + ".tx{white-space:pre-wrap;font-size:10px;font-weight:normal;line-height:1.4}"
     + ".ok{color:#166534}.bad{color:#b91c1c}@media print{.noprint{display:none!important}}"
     + "</style></head><body><div class='page'>";
@@ -8792,11 +8799,11 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
 
   // Money summary
   h += "<h2>Income</h2><table><tr><th>Register</th><th>Numbers</th><th class='n'>Count</th><th class='n'>Cash</th><th class='n'>Card</th><th class='n'>Online</th><th class='n'>Total</th></tr>"
-    + regRow("Archana" + (at.dayType === "special" ? " (£5)" : " (£3)"), at, at.ticketCount)
-    + regRow("Donations", db, db.count)
+    + regRow("Archana" + (at.dayType === "special" ? " (£5)" : " (£3)"), at, at.ticketCount, archQ)
+    + regRow("Donations", db, db.count, byPay(db.donors || []))
     + (hundi > 0 ? "<tr><td><b>Hundi</b></td><td>—</td><td class='n'>—</td><td class='n'>" + gbp(hundi) + "</td><td class='n'>£0.00</td><td class='n'>£0.00</td><td class='n'><b>" + gbp(hundi) + "</b></td></tr>" : "")
     + "<tr class='t'><td colspan='3'>Income</td><td class='n'>" + gbp(cashIn) + "</td><td class='n'>" + gbp(inBy.sumup) + "</td><td class='n'>" + gbp(inBy.online) + "</td><td class='n'>" + gbp(income) + "</td></tr>"
-    + regRow("Expenses (out)", ev, ev.count)
+    + regRow("Expenses (out)", ev, ev.count, byPay(ev.payees || []))
     + "<tr class='t'><td colspan='3'>Net (income − expenses)</td><td class='n'>" + gbp(cashIn - cashOut) + "</td><td class='n'>" + gbp(card) + "</td><td class='n'>" + gbp(online) + "</td><td class='n'>" + gbp(net) + "</td></tr></table>";
 
   // Donations and expenses, side by side
