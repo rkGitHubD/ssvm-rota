@@ -9793,6 +9793,9 @@ function RotaSheetMobile({ sheet, upSheet, onBack, archanaiReg, donationReg, exp
           <div className="font-bold text-emerald-800">Sheet Closed</div>
           <div className="text-sm text-emerald-600">Closing Balance: £{s.closingBalance}</div>
           {s.closingTime && <div className="text-xs text-emerald-700 mt-0.5">Temple closed at {s.closingTime}</div>}
+          {(isAdmin || localDay(new Date()) === String(s.date || "").slice(0, 10)) && (
+            <button onClick={function(){ up({ status: "open" }); showToast("Sheet reopened — close it again when done"); }}
+              className="mt-3 w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-3 font-bold text-base active:scale-95 transition-transform">↩ Reopen Sheet</button>)}
         </div>
       )}
     </div>
