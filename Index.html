@@ -721,14 +721,14 @@ const addHours = (t, hrs) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(t || ""); 
 // Closing time: as usual (usual start + duration) when the pooja overlaps the usual time;
 // its own start + duration if it is over before the usual start or starts after the usual end
 const pad5 = t => { const m = /^(\d{1,2})[:.](\d{2})/.exec(t || ""); return m ? m[1].padStart(2, "0") + ":" + m[2] : ""; };
-const poojaEnd = (start, config) => { const usual = addHours(config.startTime, config.duration);
+const poojaEnd = (start, config, end) => { if (pad5(end)) return pad5(end); const usual = addHours(config.startTime, config.duration);
   const own = addHours(start, config.duration), us = pad5(config.startTime);
   if (!usual || !pad5(start) || (us && own < us)) return own;      // a separate (e.g. morning) pooja: its own hours
   return pad5(start) < usual ? usual : own; };
 function invFill(row, itineraries, config, st) {
   const its = itineraries.filter(x => x.date === row.day && !isClosure(x));
   const it = its.find(x => x.published) || its[0] || null;
-  const start = (it && it.time) || "", end = start ? poojaEnd(start, config) : "";
+  const start = (it && it.time) || "", end = start ? poojaEnd(start, config, it && it.endTime) : "";
   const d = new Date(row.day + "T12:00:00");
   return {
     greeting: "Aum Ganeshaya Namaha",
@@ -2345,7 +2345,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const poojaTitle = (poojaIt && poojaIt.title) || specialNames[0] || "";
         const usualStart = config.startTime || "";
         const startT = (poojaIt && (poojaIt.time || ((poojaIt.items || []).find(x => x.time) || {}).time)) || usualStart;
-        const endT = poojaEnd(startT, config);
+        const endT = poojaEnd(startT, config, poojaIt && poojaIt.endTime);
         const timeText = startT ? fmt12(startT) + (endT ? "–" + fmt12(endT) : "") : "";
         const timeChanged = !!(startT && usualStart && fmt12(startT) !== fmt12(usualStart));
         const poojaItems = poojaIt ? (poojaIt.items || []).filter(x => x.name) : [];
@@ -11979,7 +11979,7 @@ const isClosure = it => !!it && it.kind === "closure";
 const closedOn = (itineraries, day) => (itineraries || []).find(it => it.published && isClosure(it) && it.date === day) || null;
 const itineraryOn = (itineraries, day) => closedOn(itineraries, day) || (itineraries || []).find(it => it.published && it.date && it.date === day) || null;
 const itinWhen = it => it && it.date
-  ? new Date(it.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) + (it.time ? " · " + it.time : "")
+  ? new Date(it.date + "T12:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }) + (it.time ? " · " + fmt12(it.time) + (it.endTime ? "–" + fmt12(it.endTime) : "") : "")
   : "";
 
 // A rota day showing its dated pooja (Rota Calendar day, rota day details)
@@ -12086,6 +12086,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var [formId,     setFormId]     = useState("");
   var [formDate,   setFormDate]   = useState("");
   var [formTime,   setFormTime]   = useState("");
+  var [formEnd,    setFormEnd]    = useState("");
   var [formKind,   setFormKind]   = useState("");   // "" = pooja / event, "closure" = temple closed
   var [items,      setItems]      = useState([]);
   var [niName,     setNiName]     = useState("");
@@ -12099,13 +12100,13 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
 
   var openNew = function() {
     var id = Math.random().toString(36).slice(2,9);
-    setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime(""); setFormKind("");
+    setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime(""); setFormEnd(""); setFormKind("");
     setItems([]); setNiName(""); setNiTime(""); setNiNotes("");
     setEditId(id);
   };
 
   var openEdit = function(itin) {
-    setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||""); setFormKind(itin.kind||"");
+    setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||""); setFormEnd(itin.endTime||""); setFormKind(itin.kind||"");
     setItems(itin.items||[]); setNiName(""); setNiTime(""); setNiNotes("");
     setEditId(itin.id);
   };
@@ -12116,6 +12117,8 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     if (!formTitle.trim()) { showToast("Title is required","error"); return; }
     if (formTime && !formDate) { showToast("Choose the date for this pooja, or clear the time","error"); return; }
     var closure = formKind === "closure";
+    if (!closure && formDate && (!formTime || !formEnd)) { showToast("Enter the start and end time for this pooja","error"); return; }
+    if (!closure && formDate && formEnd <= formTime) { showToast("The end time must be after the start time","error"); return; }
     if (closure && !formDate) { showToast("Choose the rota day the temple is closed","error"); return; }
     if (closure && !(new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; })))
       { showToast("A closure is for a rota day — choose a Sunday or a special day","error"); return; }
@@ -12134,7 +12137,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     }
     if (nextSpecials && upSpecials) upSpecials(nextSpecials);
     var clash = formDate && formPub ? list.find(function(x){ return x.id !== formId && x.published && x.date === formDate; }) : null;
-    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items: closure ? [] : items, published:formPub, date:formDate, time: closure ? "" : formTime, specialKey:specialKey, kind: closure ? "closure" : "" };
+    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items: closure ? [] : items, published:formPub, date:formDate, time: closure ? "" : formTime, endTime: closure || !formDate ? "" : formEnd, specialKey:specialKey, kind: closure ? "closure" : "" };
     var others = list.filter(function(x){ return x.id !== formId; });
     saveList([...others, updated]);
     showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash && !closure && !isClosure(clash) ? " — note: \"" + clash.title + "\" is also set for this date" : ""));
@@ -12192,15 +12195,20 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
               placeholder="Any general notes…"
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"/>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="col-span-2 sm:col-span-1">
               <label className="text-xs font-semibold text-slate-500 block mb-1">{formKind==="closure" ? "Rota day closed *" : "Date (for a one-off event)"}</label>
               <input type="date" value={formDate} onChange={function(e){setFormDate(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
             <div className={formKind==="closure" ? "invisible" : ""}>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">Start time</label>
+              <label className="text-xs font-semibold text-slate-500 block mb-1">Start time{formDate ? " *" : ""}</label>
               <input type="time" value={formTime} onChange={function(e){setFormTime(e.target.value);}}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
+            </div>
+            <div className={formKind==="closure" || !formDate ? "hidden" : ""}>
+              <label className="text-xs font-semibold text-slate-500 block mb-1">End time *</label>
+              <input type="time" value={formEnd} onChange={function(e){setFormEnd(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
           </div>
@@ -12209,7 +12217,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
             : formDate
             ? "This pooja replaces the regular one on that day in the Rota Calendar" + (new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; }) ? "." : ". It isn't a rota day, so it will be added as a special day.") + " It shows first on the Temple Schedule screen until the day has passed."
             : "Leave the date empty for the regular pooja."}
-            {formDate && <button onClick={function(){ setFormDate(""); setFormTime(""); }} className="ml-1 text-indigo-600 underline">Clear date</button>}</p>
+            {formDate && <button onClick={function(){ setFormDate(""); setFormTime(""); setFormEnd(""); }} className="ml-1 text-indigo-600 underline">Clear date</button>}</p>
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={formPub} onChange={function(e){setFormPub(e.target.checked);}} className="accent-emerald-600"/>
             <span className="text-sm font-semibold text-slate-700">Publish (visible to all users)</span>
