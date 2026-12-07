@@ -215,6 +215,9 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
     setForm(null); showToast(old ? "Donor updated" : "Donor added");
   };
   const remove = () => { upDonors(donors.filter(x => x.id !== form.id)); showToast(form.name + " deleted"); setForm(null); setDelId(false); };
+  // the standing order / sponsorship name is the same person as an existing donor: keep it as their other name
+  const linkLoose = (l, id) => { const d = donors.find(x => x.id === id); if (!d) return;
+    upDonors(donors.map(x => x === d ? { ...x, aka: [...new Set((x.aka || []).concat(l.name))] } : x)); showToast(l.name + " linked to " + d.name); };
   const addLoose = ls => { const add = ls.filter(l => !find(l.name, l.contact)).map(l => { const c = (l.contact || "").trim();
       return { id: uid(), name: l.name, ...(c ? (c.includes("@") ? { email: c } : { contact: c }) : {}) }; });
     if (!add.length) return; upDonors([...donors, ...add].sort((a, b) => a.name.localeCompare(b.name))); showToast(add.length === 1 ? add[0].name + " added" : add.length + " donors added"); };
@@ -318,15 +321,18 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
       {looseList.length > 0 && (
         <div className="bg-white rounded-2xl border border-amber-200 shadow-sm">
           <button onClick={() => setShowLoose(!showLoose)} className="w-full flex items-center gap-2 p-3 text-left">
-            <span className="flex-1 text-sm font-bold text-slate-800">⚠️ {looseList.length} on standing orders or sponsorships but not in the donor list</span>
+            <span className="flex-1 text-sm font-bold text-slate-800">⚠️ {looseList.length} name{looseList.length === 1 ? "" : "s"} on standing orders or sponsorships not matched to a donor</span>
             <span className="text-xs font-bold text-amber-800">{showLoose ? "Hide ▲" : "Show ▼"}</span>
           </button>
           {showLoose && <div className="px-3 pb-3 space-y-2">
+            <p className="text-xs text-slate-500">For each name: if it's someone already in the list (often a member's full bank name), choose them under <b>Same person as…</b> — the name is kept so their standing order ticks against them. If it's someone new, tap <b>+ Add</b>.</p>
             <button onClick={() => addLoose(looseList)} className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">+ Add all {looseList.length}</button>
             {looseList.map(l => (
               <div key={l.name} className="py-1 flex items-center gap-2 border-b border-slate-50">
-                <span className="flex-1 min-w-0 text-sm text-slate-800 truncate">{l.name} <span className="text-[11px] text-slate-400">· {[...l.what].join(", ")}</span></span>
-                <button onClick={() => addLoose([l])} className="text-xs font-bold text-indigo-600 px-2">+ Add</button>
+                <span className="flex-1 min-w-0 text-sm text-slate-800 break-words">{l.name} <span className="text-[11px] text-slate-400">· {[...l.what].join(", ")}</span></span>
+                <select value="" onChange={e => linkLoose(l, e.target.value)} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs bg-white max-w-[9rem]">
+                  <option value="">Same person as…</option>{donors.filter(d => d.id).slice().sort((a, b) => a.name.localeCompare(b.name)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+                <button onClick={() => addLoose([l])} className="text-xs font-bold text-indigo-600 px-2 whitespace-nowrap">+ Add</button>
               </div>))}
           </div>}
         </div>)}
