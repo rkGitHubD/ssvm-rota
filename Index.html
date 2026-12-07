@@ -7636,7 +7636,13 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
     setForm(blank);
   };
   const remove = id => { upMembers(members.filter(m=>m.id!==id)); showToast("Member removed"); setConfirmDel(null); if(editId===id){setEditId(null);setForm(blank);} };
-  const edit   = m  => { setFormOpen(true); setEditId(m.id); setForm({name:m.name,email:m.email||"",phone:m.phone||"",pin:"",role:m.role,isAdmin:!!m.isAdmin,notes:cleanNotes(m.notes)}); };
+  const formRef = useRef(null);
+  const [hdr, setHdr] = useState(0);
+  useEffect(() => { const f = () => { const h = document.querySelector("header"); setHdr(h && getComputedStyle(h).position === "sticky" ? h.offsetHeight : 0); };
+    f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const edit   = m  => { setFormOpen(true); setEditId(m.id);
+    setForm({ ...blank, ...m, name:m.name, email:m.email||"", phone:m.phone||"", pin:"", role:m.role, isAdmin:!!m.isAdmin, notes:cleanNotes(m.notes), fullName:m.fullName||"", reportName:m.reportName||"" });
+    setTimeout(() => { const el = formRef.current; if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - hdr - 12), behavior: "smooth" }); }, 50); };
   const cancel = () => { setEditId(null); setForm(blank); };
   const MEMBER_FILTERS = [["all","All"],["admin","⚙️ Admin"],["primary","🎯 Rota Lead"],["secondary","🟣 Secondary"],["volunteer","🙋 Volunteer"]];
   const printMembers = () => {
@@ -7661,8 +7667,9 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
 
   return (
     <div className="grid md:grid-cols-5 gap-6">
-      <div className="md:col-span-2 order-2">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sticky top-4 space-y-3">
+      <div className="md:col-span-2 order-2" ref={formRef}>
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 md:sticky md:overflow-y-auto space-y-3"
+          style={{ top: hdr + 12, maxHeight: typeof window !== "undefined" && window.innerWidth >= 768 ? "calc(100vh - " + (hdr + 24) + "px)" : undefined }}>
           <div className="flex items-center justify-between gap-2">
             <button onClick={()=>{ if (editId) cancel(); setFormOpen(!(formOpen || editId)); }} className="flex-1 flex items-center gap-2 text-left">
               <h2 className="font-bold text-slate-800 text-base">{editId?"✏️ Edit Member":"➕ Add Member"}</h2>
