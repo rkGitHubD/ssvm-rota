@@ -6136,14 +6136,23 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
 // Members are donors too: the donor list with every approved member in it, no duplicates.
 // A donor matching a member (by name, then by phone or email) takes the member's name.
 function memberSync(donors, members) {
-  const ok = (members || []).filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected");
-  let list = (donors || []).slice(); const renames = [], claimed = new Set(); let added = 0, merged = 0, touched = 0;
+  const ok = (members || []).filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected")
+    .filter((m, i, a) => a.findIndex(x => donorKeyOf(x.name) === donorKeyOf(m.name)) === i);   // one per name
+  let list = [], renames = [], claimed = new Set(), added = 0, merged = 0, touched = 0;
+  // donors already saved under the same name (or one's earlier spelling) become one
+  (donors || []).forEach(d => { const same = list.find(x => [x.name].concat(x.aka || []).some(n => [d.name].concat(d.aka || []).some(m => donorKeyOf(m) === donorKeyOf(n))));
+    if (!same) return list.push(d);
+    const rec = { ...same }; Object.keys(d).forEach(k => { const v = rec[k]; if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) rec[k] = d[k]; });
+    rec.aka = [...new Set((same.aka || []).concat(d.aka || [], d.name !== same.name ? [d.name] : []))].filter(n => donorKeyOf(n) !== donorKeyOf(same.name)); if (!rec.aka.length) delete rec.aka;
+    if (d.name !== same.name && donorKeyOf(d.name) !== donorKeyOf(same.name)) renames.push({ from: d.name, to: same.name });
+    list = list.map(x => x === same ? rec : x); merged++; touched++; });
   const byName = (d, n) => [d.name].concat(d.aka || []).some(x => donorKeyOf(x) === donorKeyOf(n));
   const byContact = (d, m) => (contactKey(m.phone) && contactKey(d.contact) === contactKey(m.phone)) || (contactKey(m.email) && contactKey(d.email) === contactKey(m.email));
   const hits = {};
   ok.forEach(m => { hits[m.id] = list.filter(d => byName(d, m.name)); hits[m.id].forEach(d => claimed.add(d)); });
   ok.forEach(m => { if (!hits[m.id].length) { hits[m.id] = list.filter(d => !claimed.has(d) && byContact(d, m)); hits[m.id].forEach(d => claimed.add(d)); } });
   ok.forEach(m => { const name = m.name.trim(), hit = hits[m.id];
+    if (!hit.length && list.some(d => donorKeyOf(d.name) === donorKeyOf(name))) return;   // two members of the same name: one donor
     if (!hit.length) { list.push({ id: uid(), name, ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; return; }
     const [keep, ...rest] = hit;
     if (!rest.length && keep.name === name && (keep.contact || !m.phone) && (keep.email || !m.email)) return;
@@ -6244,7 +6253,9 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const editor = (
     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-3 my-1">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <label className={lbl}>Name *<input value={form ? form.name : ""} onChange={e => setForm({ ...form, name: e.target.value })} className={ic} autoFocus={form && !form.id}/></label>
+        <label className={lbl}>Name *<input value={form ? form.name : ""} onChange={e => setForm({ ...form, name: e.target.value })} className={ic + " disabled:bg-slate-100 disabled:text-slate-500"} autoFocus={form && !form.id}
+          disabled={!!(form && form.id && memberFor(donors.find(d => d.id === form.id) || form))}/>
+          {form && form.id && memberFor(donors.find(d => d.id === form.id) || form) && <span className="font-normal text-[10px] text-slate-400">Member's name — change it in Members</span>}</label>
         <label className={lbl}>Phone<input value={(form && form.contact) || ""} onChange={e => setForm({ ...form, contact: e.target.value })} inputMode="tel" className={ic}/></label>
         <label className={lbl}>Email<input value={(form && form.email) || ""} onChange={e => setForm({ ...form, email: e.target.value })} inputMode="email" className={ic}/></label>
       </div>
@@ -6498,7 +6509,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
     if (was && donorKey(was.donor) && donorKey(was.donor) !== dk
         && !list.some(a => (a.donations || []).some(d => donorKey(d.donor) === donorKey(was.donor))))
       nd = nd.filter(d => donorKey(d.name) !== donorKey(was.donor));          // old spelling no longer used
-    const have = nd.find(d => donorKey(d.name) === dk);
+    const have = nd.find(d => [d.name].concat(d.aka || []).some(n => donorKey(n) === dk));
     const det = Object.fromEntries(Object.entries({ contact: (rec.contact||"").trim(), email: (rec.email||"").trim(), gothram: (rec.gothram||"").trim(),
       nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([k, v]) => (Array.isArray(v) ? v.length : v)
       && (rec.keepDetails !== false || !["gothram", "nakshatram", "family"].includes(k))));
@@ -12190,7 +12201,7 @@ function donorsWith(donors, rec) {
   const name = (rec.name || "").trim(); if (!name) return donors;
   const det = Object.fromEntries(Object.entries({ contact: (rec.contact||"").trim(), email: (rec.email||"").trim(), gothram: (rec.gothram||"").trim(),
     nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([, v]) => Array.isArray(v) ? v.length : v));
-  const have = donors.find(d => donorKeyOf(d.name) === donorKeyOf(name));
+  const have = donors.find(d => [d.name].concat(d.aka || []).some(n => donorKeyOf(n) === donorKeyOf(name)));
   if (!have) return [...donors, { id: uid(), name, ...det }].sort((x, y) => x.name.localeCompare(y.name));
   if (!Object.entries(det).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(have[k]))) return donors;
   return donors.map(d => d === have ? { ...d, ...det } : d);
