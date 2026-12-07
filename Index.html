@@ -7033,7 +7033,7 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
   });
   return by;
 }
-const lineName = l => l.cat + (l.label ? " — " + l.label : "");
+const lineName = l => l.label || l.cat;
 // Short by / covered, for a budget and what's come in for it
 const gapText = (cost, got) => got >= cost ? (got > cost ? gbp2(got - cost) + " over" : "Fully covered") : gbp2(cost - got) + " short";
 
@@ -7088,7 +7088,7 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
           const k = lineKind(l);
           return (
             <div key={l.id} className="grid grid-cols-12 gap-1.5 items-end">
-              <label className={lbl + " col-span-12 sm:col-span-4"}>{l.cat}{items.length > 0 && (() => { const mi = itemOfLine(l);
+              <label className={lbl + " col-span-12 sm:col-span-4"}>Item{items.length > 0 && (() => { const mi = itemOfLine(l);
                   return <select value={mi ? mi.id : l.label || l.other ? "__other" : ""} onChange={e => { const v = e.target.value, it = items.find(x => x.id === v);
                       setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? (it ? { ...x, itemId: it.id, label: it.name, other: false } : { ...x, itemId: "", other: v === "__other", label: v === "__other" ? x.label : "" }) : x) })); }}
                     className={ic + " mb-1"}>
@@ -7104,7 +7104,7 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
           );
         })}
         <div className="flex gap-1.5 flex-wrap pt-1">
-          {BUDGET_LINE_KINDS.map(k => <button key={k.cat} onClick={()=>addLine(k)} className="text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-700 px-2.5 py-1 rounded-lg font-semibold">+ {k.cat}</button>)}
+          <button onClick={()=>addLine({ cat:"Other", unit:"weeks" })} className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg font-bold">+ Add line</button>
           {f.kind === "yearly" && lastYear && !f.lines.length && <button onClick={()=>setF({ ...f, lines: lastYear.lines.map(l => ({ ...l, id:uid() })) })} className="text-xs bg-white border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-lg font-semibold">Copy {yr - 1}'s lines</button>}
           <span className="ml-auto text-sm font-black text-slate-800">Total {gbp2(total)}</span>
         </div>
