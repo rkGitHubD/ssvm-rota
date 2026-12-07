@@ -28,14 +28,14 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const choose = id => { if (draft) return showToast("Save or discard the changes first", "error"); setSelId(id); setOpenLine(null); setAdding(null); setDelAsk(false); };
 
   // an item can be in a budget only once (by link or by the same name)
-  const inBudget = x => lines.some(l => l.itemId === x.id || lineName(l).trim().toLowerCase() === x.name.trim().toLowerCase());
+  const inBudget = x => lines.some(l => { const it = lineItemOf(items, l); return (it && it.id === x.id) || lineName(l).trim().toLowerCase() === x.name.trim().toLowerCase(); });
   const addItem = () => { const it = items.find(x => x.id === adding.itemId);
     if (!it) return showToast("Choose the item", "error");
     if (inBudget(it)) return showToast(it.name + " is already in this budget — tap its row to change it", "error");
     if (!(parseFloat(adding.qty) > 0) || !(parseFloat(adding.rate) >= 0) || adding.rate === "") return showToast("Enter how many and the cost", "error");
     setDraft([...lines, { id: uid(), itemId: it.id, label: it.name, cat: it.cat || "Pooja items", qty: adding.qty, unit: adding.unit, rate: (parseFloat(adding.rate) || 0).toFixed(2) }]);
     setAdding(null); };
-  const saveLines = () => { upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: draft } : x)); setDraft(null); setOpenLine(null); showToast("Budget saved"); };
+  const saveLines = () => { upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: draft.map(l => { const it = lineItemOf(items, l); return it && !l.itemId ? { ...l, itemId: it.id } : l; }) } : x)); setDraft(null); setOpenLine(null); showToast("Budget saved"); };
   const saveHdr = () => { const yr = parseInt(hdr.year), name = (hdr.name || "").trim();
     if (!(yr > 2000)) return showToast("Enter the year", "error");
     if (!name) return showToast(hdr.kind === "yearly" ? "Enter a name" : "Choose or type the occasion", "error");
@@ -110,7 +110,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             {lines.slice().sort((x, y) => lineName(x).localeCompare(lineName(y))).map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
               return (<React.Fragment key={l.id}>
                 <tr onClick={()=>setOpenLine(op ? null : l.id)} className={"border-b border-slate-100 cursor-pointer align-top " + (op ? "bg-indigo-50" : "")}>
-                  <td className="py-1.5 pr-1"><div className="font-semibold text-slate-800 text-[13px]">{lineName(l)}</div><div className="text-[10px] text-slate-400">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</div></td>
+                  <td className="py-1.5 pr-1"><div className="font-semibold text-slate-800 text-[13px]">{lineName(l)}</div>{(() => { const it = lineItemOf(items, l); return it && it.name.toLowerCase() !== lineName(l).toLowerCase() ? <div className="text-[10px] text-indigo-600">🤝 {it.name}</div> : null; })()}<div className="text-[10px] text-slate-400">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</div></td>
                   <td className="text-right px-1 py-1.5 font-semibold whitespace-nowrap">{money(c)}</td>
                   <td className="text-right px-1 py-1.5 text-emerald-700 whitespace-nowrap">{money(m)}</td>
                   <td className={"text-right px-1 py-1.5 whitespace-nowrap " + (c - m > 0 ? "text-red-600" : "text-emerald-700")}>{money(Math.max(0, c - m))}</td>
