@@ -5996,20 +5996,20 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
           ? <label className={lbl}>Number of weeks *<input type="number" min="1" value={f.customWeeks||""} onChange={e=>setF({...f,customWeeks:e.target.value})} className={ic}/></label>
           : <label className={lbl}>End date (optional — otherwise a year)<input type="date" value={f.endDate||""} onChange={e=>setF({...f,endDate:e.target.value})} className={ic}/></label>}
       </>)}
-      {selB && (true ? (() => { const cost = selL ? lineCost(selL) : budgetCost(selB), pct = cost ? Math.round(got * 100 / cost) : 0, pct2 = cost ? Math.round(plusThis * 100 / cost) : 0;
+      {selB && curArea && (() => { const cost = selL ? lineCost(selL) : budgetCost(selB), mine = parseFloat(f.amount) || 0, left = cost - got - mine;
+          const w = x => Math.max(0, Math.min(100, cost ? x * 100 / cost : 0)) + "%";
           return (
-          <div className="sm:col-span-2 bg-white border border-indigo-100 rounded-lg p-2.5 space-y-1.5">
-            <div className="text-xs font-bold text-slate-700">📒 {selL ? lineName(selL) : "Whole budget"} <span className="font-normal text-slate-400">· {budgetLabel(selB)}</span></div>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div><div className="text-[10px] text-slate-500">Budgeted</div><div className="text-sm font-black text-slate-800">{gbp0(cost)}</div></div>
-              <div><div className="text-[10px] text-slate-500">Achieved</div><div className="text-sm font-black text-emerald-700">{gbp0(got)} <span className="text-[11px] font-bold">({pct}%)</span></div></div>
-              <div><div className="text-[10px] text-slate-500">{got >= cost ? "Over" : "Shortfall"}</div><div className={"text-sm font-black " + (got >= cost ? "text-emerald-700" : "text-red-600")}>{gbp0(Math.abs(cost - got))} <span className="text-[11px] font-bold">({Math.abs(100 - pct)}%)</span></div></div>
+          <div className="sm:col-span-2 bg-white border border-indigo-100 rounded-lg p-3 space-y-2">
+            <div className="text-xs font-bold text-slate-700">📒 {curArea.name} · {selB.year} budget <span className="font-normal text-slate-400">({budgetLabel(selB)}{selL ? " → " + lineName(selL) : ""})</span></div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="bg-slate-50 rounded-lg p-1.5"><div className="text-[10px] text-slate-500">Budgeted</div><div className="text-sm font-black text-slate-800">{gbp0(cost)}</div></div>
+              <div className="bg-slate-50 rounded-lg p-1.5"><div className="text-[10px] text-slate-500">Covered by others</div><div className="text-sm font-black text-emerald-700">{gbp0(got)}</div></div>
+              <div className="bg-slate-50 rounded-lg p-1.5"><div className="text-[10px] text-slate-500">This sponsorship</div><div className="text-sm font-black text-indigo-700">{gbp0(mine)}</div></div>
+              <div className={"rounded-lg p-1.5 " + (left > 0 ? "bg-red-50" : "bg-emerald-50")}><div className="text-[10px] text-slate-500">{left > 0 ? "Left to cover" : left < 0 ? "Over budget" : "Fully covered"}</div>
+                <div className={"text-sm font-black " + (left > 0 ? "text-red-600" : "text-emerald-700")}>{gbp0(Math.abs(left))}{cost ? <span className="text-[11px] font-bold"> ({Math.round(Math.abs(left) * 100 / cost)}%)</span> : null}</div></div>
             </div>
-            <div className="h-2 bg-slate-100 rounded-full overflow-hidden flex"><div className="bg-emerald-500" style={{ width: Math.min(100, pct) + "%" }}/>
-              {parseFloat(f.amount) > 0 && <div className="bg-emerald-300" style={{ width: Math.max(0, Math.min(100, pct2) - Math.min(100, pct)) + "%" }}/>}</div>
-            {parseFloat(f.amount) > 0 && <div className="text-[11px] text-slate-500">With this sponsorship: {gbp0(plusThis)} ({pct2}%){plusThis < cost ? " · " + gbp0(cost - plusThis) + " still short" : plusThis > cost ? " · " + gbp0(plusThis - cost) + " over" : " · fully covered"}</div>}
-          </div>); })()
-        : null)}
+            <div className="h-2 bg-slate-100 rounded-full overflow-hidden flex"><div className="bg-emerald-500" style={{ width: w(got) }}/><div className="bg-indigo-400" style={{ width: w(Math.min(mine, Math.max(0, cost - got))) }}/></div>
+          </div>); })()}
       {already.length > 0 && <div className="sm:col-span-2 text-xs text-slate-600 bg-white border border-indigo-100 rounded-lg px-2 py-1.5">Already sponsoring {curArea.name}: {already.map(d => { const d0 = ((d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort())[0]; return d.donor + (d0 ? " (" + shortDay(d0) + ")" : ""); }).join(", ")}</div>}
       <div className="sm:col-span-2 text-xs text-slate-500">{dates.length ? "Covers " + dates.length + " day" + (dates.length>1?"s":"") + ": " + shortDay(dates[0]) + (dates.length > 1 ? " – " + shortDay(dates[dates.length-1]) : "") : "No dates yet"}</div>
       </div>
@@ -6142,7 +6142,7 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
         <span className="text-lg">💰</span>
         <div className="flex-1 min-w-[12rem]">
           <div className="font-bold text-slate-800 text-sm">Revenue streams · {gbp0(total)} in {year}</div>
-          <div className="text-xs text-slate-500">Where the money comes from, and the line of the {year} yearly budget it counts towards.</div>
+          <div className="text-xs text-slate-500">Where the money comes from in {year}.</div>
         </div>
         <select value={year} onChange={e => setYear(parseInt(e.target.value))} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
       </div>
@@ -6155,12 +6155,7 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
               <div className="text-xs font-bold text-slate-600">{s.icon} {s.label}</div>
               <div className="text-xl font-black text-slate-800">{gbp0(amt)}</div>
               <div className="text-[11px] text-slate-500">{total ? Math.round(amt * 100 / total) + "% · " : ""}{people} donor{people === 1 ? "" : "s"}</div>
-              <label className="block text-[11px] font-semibold text-slate-500">Counts towards
-                <select value={cat} onChange={e => setCat(s.key, e.target.value)} disabled={!upConfig} className="mt-0.5 w-full border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white">
-                  {cats.map(c => <option key={c} value={c}>{c}</option>)}<option value="">Not counted</option></select></label>
-              {missing && <div className="text-[11px] text-amber-700">The {year} budget has no "{cat}" line, so it counts to the budget total only.</div>}
-              {!yb && cat && <div className="text-[11px] text-amber-700">No {year} yearly budget yet.</div>}
-              <div className="text-[10px] text-slate-400">{s.key === "occasion" ? "An occasion with its own budget counts there first. " : s.key === "sponsor" ? "A sponsorship linked to a budget on its form counts there. " : ""}From: {s.where}</div>
+              <div className="text-[10px] text-slate-400">From: {s.where}</div>
             </div>); })}
       </div>
     </div>
@@ -7058,11 +7053,15 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
   const save = () => {
     if (!f.name.trim()) return showToast(f.kind === "yearly" ? "Enter a name" : "Choose or type the festival / occasion","error");
     if (f.kind === "yearly" && budgets.some(b => b.kind === "yearly" && b.year === yr && b.id !== f.id)) return showToast("There's already a yearly budget for " + yr,"error");
-    const lines = f.lines.filter(l => l.label.trim() || lineCost(l) > 0);
+    const lines = f.lines.map(l => { const it = itemOfLine(l); return it ? { ...l, itemId: it.id, label: l.label || it.name } : l; })
+      .filter(l => (l.label || "").trim() || lineCost(l) > 0);
     if (!lines.length) return showToast("Add at least one budget line","error");
     onSave({ ...f, year: yr, name: f.name.trim(), lines });
   };
   const total = budgetCost(f);
+  // the sponsorable item a line is for: its item, or one whose name is in the line's name
+  const itemOfLine = l => items.find(x => x.id === l.itemId) || (!l.itemId && !l.other ? items.find(x => { const w = String(x.name).toLowerCase().split(/[^a-z]+/).filter(t => t.length >= 3);
+    return w.length && w.every(t => String(l.label || "").toLowerCase().includes(t)); }) : null) || null;
   return (
     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-3">
       <div className="grid sm:grid-cols-3 gap-3">
@@ -7089,13 +7088,14 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
           const k = lineKind(l);
           return (
             <div key={l.id} className="grid grid-cols-12 gap-1.5 items-end">
-              {items.length > 0 && <label className={lbl + " col-span-12 flex items-center gap-2"}>🤝 Sponsorable item
-                <select value={l.itemId || ""} onChange={e => { const it = items.find(x => x.id === e.target.value);
-                    setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? { ...x, itemId: e.target.value, label: x.label || (it ? it.name : "") } : x) })); }}
-                  className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white font-normal">
-                  <option value="">— not sponsorable —</option>
-                  {items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
-              <label className={lbl + " col-span-12 sm:col-span-4"}>{l.cat}<input value={l.label} onChange={e=>setLine(l.id, "label", e.target.value)} placeholder={l.cat === "Hall rent" ? "e.g. Community hall" : l.cat === "Priest" ? "e.g. Priest fee" : l.cat === "Running expenses" ? "e.g. Electricity" : "What for"} className={ic}/></label>
+              <label className={lbl + " col-span-12 sm:col-span-4"}>{l.cat}{items.length > 0 && (() => { const mi = itemOfLine(l);
+                  return <select value={mi ? mi.id : l.label || l.other ? "__other" : ""} onChange={e => { const v = e.target.value, it = items.find(x => x.id === v);
+                      setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? (it ? { ...x, itemId: it.id, label: it.name, other: false } : { ...x, itemId: "", other: v === "__other", label: v === "__other" ? x.label : "" }) : x) })); }}
+                    className={ic + " mb-1"}>
+                    <option value="">Choose the item…</option>
+                    {items.map(x => <option key={x.id} value={x.id}>🤝 {x.name}</option>)}
+                    <option value="__other">Other (not a sponsorable item)…</option></select>; })()}
+                {(!items.length || !itemOfLine(l)) && (l.label || l.other || !items.length) && <input value={l.label} onChange={e=>setLine(l.id, "label", e.target.value)} placeholder={l.cat === "Hall rent" ? "e.g. Community hall" : l.cat === "Priest" ? "e.g. Priest fee" : l.cat === "Running expenses" ? "e.g. Electricity" : "What for"} className={ic}/>}</label>
               <label className={lbl + " col-span-4 sm:col-span-2"}><select value={k.unit} onChange={e=>setLine(l.id, "unit", e.target.value)} className="text-xs font-semibold text-slate-600 bg-transparent -ml-1">{LINE_UNITS.map(u => <option key={u} value={u}>{u.charAt(0).toUpperCase() + u.slice(1)}</option>)}</select><input type="number" min="0" step="any" value={l.qty} onChange={e=>setLine(l.id, "qty", e.target.value)} className={ic}/></label>
               <label className={lbl + " col-span-4 sm:col-span-2"}>{k.rate}<input type="number" min="0" step="0.01" value={l.rate} onChange={e=>setLine(l.id, "rate", e.target.value)} className={ic}/></label>
               <div className="col-span-3 sm:col-span-3 text-right text-sm font-bold text-slate-700 pb-2">{gbp2(lineCost(l))}</div>
