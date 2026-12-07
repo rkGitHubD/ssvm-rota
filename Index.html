@@ -6180,6 +6180,8 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const [form, setForm] = useState(null);         // the donor being edited, or a new one (no id)
   const [delId, setDelId] = useState(false);
   const [showLoose, setShowLoose] = useState(false);
+  const [donorsOpen, setDonorsOpen] = useState(false);
+  const blank = { name:"", contact:"", email:"", giftAid:false, gaHouse:"", gaPostcode:"", gothram:"", nakshatram:"", family:[], notes:"" };
   const today = localDay(new Date()), nowYm = today.slice(0, 7);
   const find = donorIndex(donors);
   const okMembers = members.filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected");
@@ -6223,11 +6225,14 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const list = donors.filter(d => (!q || [d.name, (d.aka || []).join(" "), d.contact, d.email].join(" ").toLowerCase().includes(q.toLowerCase()))
       && (!filter || (filter === "member" ? isMember(d) : filter === "donor" ? !isMember(d) : filter === "so" ? so[keyOf(d)] : filter === "sp" ? sp[keyOf(d)] : filter === "both" ? so[keyOf(d)] && sp[keyOf(d)] : !so[keyOf(d)] && !sp[keyOf(d)])))
     .slice().sort((a, b) => a.name.localeCompare(b.name));
+  const showing = donorsOpen || !!q.trim() || !!filter;
+  // a search that finds one donor opens them, ready to edit
+  const only = q.trim() && list.length === 1 ? list[0] : null;
+  useEffect(() => { if (only && only.id && !(form && form.id === only.id)) { setForm({ ...blank, ...only, family: only.family || [] }); setDelId(false); } }, [only && only.id]);
   const looseList = Object.values(loose).sort((a, b) => a.name.localeCompare(b.name));
   const nSo = donors.filter(d => so[keyOf(d)]).length, nSp = donors.filter(d => sp[keyOf(d)]).length, nMem = donors.filter(isMember).length;
   const ic = "w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
   const lbl = "text-xs font-semibold text-slate-600 flex flex-col gap-1";
-  const blank = { name:"", contact:"", email:"", giftAid:false, gaHouse:"", gaPostcode:"", gothram:"", nakshatram:"", family:[], notes:"" };
   const open = d => { if (form && form.id && form.id === d.id) return setForm(null); setForm({ ...blank, ...d, family: d.family || [] }); setDelId(false); };
   const save = () => {
     const name = (form.name || "").trim();
@@ -6316,15 +6321,18 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
           {!(form && !form.id) && <button onClick={() => { setForm(blank); setDelId(false); }} className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ Add donor</button>}
         </div>
         <div className="flex gap-2">
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white flex-1 min-w-0"/>
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search a donor…" type="search" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white flex-1 min-w-0"/>
           <select value={filter} onChange={e => setFilter(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">
             <option value="">All</option><option value="member">Members</option><option value="donor">Donors only (not members)</option><option value="so">Standing order</option><option value="sp">Sponsorship</option><option value="both">Both</option><option value="none">Neither</option></select>
         </div>
-          <div className="grid grid-cols-[1fr,4.5rem,4.5rem] items-end text-[10px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-1.5 px-1">
-            <span>Donor</span><span className="text-center leading-tight">Standing order</span><span className="text-center">Sponsor</span></div>
+          <button onClick={() => { setDonorsOpen(!donorsOpen); if (donorsOpen) { setQ(""); setFilter(""); } }}
+            className={"w-full text-xs font-bold px-3 py-2 rounded-lg " + (showing ? "bg-slate-100 text-slate-600" : "bg-indigo-50 text-indigo-700 border border-indigo-200")}>
+            {showing ? (q.trim() || filter ? list.length + " found · Hide all ▲" : "Hide list ▲") : "Show all " + donors.length + " donors ▼"}</button>
+          {showing && <div className="grid grid-cols-[1fr,4.5rem,4.5rem] items-end text-[10px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-1.5 px-1">
+            <span>Donor</span><span className="text-center leading-tight">Standing order</span><span className="text-center">Sponsor</span></div>}
         </div>
         {form && !form.id && <div className="pt-2">{editor}</div>}
-        <div>
+        {showing && <div>
           {list.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">No donors to show.</p> : list.map(d => { const isOpen = form && form.id && form.id === d.id;
             return (
               <div key={keyOf(d)} className="border-b border-slate-100">
@@ -6337,7 +6345,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
                 {isOpen && editor}
               </div>); })}
           <div className="text-[10px] text-slate-400 pt-2 px-1"><span className="text-emerald-600 font-bold">✓</span> current · <span className="text-slate-300 font-bold">✓</span> ended · tap a donor to edit or delete</div>
-        </div>
+        </div>}
       </div>
 
       {looseList.length > 0 && (
