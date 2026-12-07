@@ -109,17 +109,18 @@ function memberSync(donors, members) {
   const byName = (d, n) => [d.name].concat(d.aka || []).some(x => donorKeyOf(x) === donorKeyOf(n));
   const byContact = (d, m) => (contactKey(m.phone) && contactKey(d.contact) === contactKey(m.phone)) || (contactKey(m.email) && contactKey(d.email) === contactKey(m.email));
   const hits = {};
-  ok.forEach(m => { hits[m.id] = list.filter(d => byName(d, m.name)); hits[m.id].forEach(d => claimed.add(d)); });
+  const full = m => { const f = (m.fullName || "").trim(); return f && donorKeyOf(f) !== donorKeyOf(m.name) ? f : ""; };
+  ok.forEach(m => { hits[m.id] = list.filter(d => byName(d, m.name) || (full(m) && byName(d, full(m)))); hits[m.id].forEach(d => claimed.add(d)); });
   ok.forEach(m => { if (!hits[m.id].length) { hits[m.id] = list.filter(d => !claimed.has(d) && byContact(d, m)); hits[m.id].forEach(d => claimed.add(d)); } });
   ok.forEach(m => { const name = m.name.trim(), hit = hits[m.id];
     if (!hit.length && list.some(d => donorKeyOf(d.name) === donorKeyOf(name))) return;   // two members of the same name: one donor
-    if (!hit.length) { list.push({ id: uid(), name, ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; return; }
+    if (!hit.length) { list.push({ id: uid(), name, ...(full(m) ? { aka: [full(m)] } : {}), ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; return; }
     const [keep, ...rest] = hit;
-    if (!rest.length && keep.name === name && (keep.contact || !m.phone) && (keep.email || !m.email)) return;
+    if (!rest.length && keep.name === name && (keep.contact || !m.phone) && (keep.email || !m.email) && (!full(m) || byName(keep, full(m)))) return;
     const rec = { ...keep }; touched++;
     rest.forEach(r => Object.keys(r).forEach(k => { const v = rec[k]; if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) rec[k] = r[k]; }));
-    hit.forEach(d => { if (d.name !== name) renames.push({ from: d.name, to: name }); });
-    rec.aka = [...new Set(hit.flatMap(d => [d.name].concat(d.aka || [])))].filter(n => donorKeyOf(n) !== donorKeyOf(name));
+    hit.forEach(d => { if (d.name !== name && !(full(m) && donorKeyOf(d.name) === donorKeyOf(full(m)))) renames.push({ from: d.name, to: name }); });
+    rec.aka = [...new Set(hit.flatMap(d => [d.name].concat(d.aka || [])).concat(full(m) ? [full(m)] : []))].filter(n => donorKeyOf(n) !== donorKeyOf(name));
     if (!rec.aka.length) delete rec.aka;
     rec.name = name; if (!rec.contact && m.phone) rec.contact = m.phone.trim(); if (!rec.email && m.email) rec.email = m.email.trim();
     list = list.filter(d => !rest.includes(d)).map(d => d === keep ? rec : d); merged += rest.length; });
