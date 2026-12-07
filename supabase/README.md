@@ -10,6 +10,7 @@ Run each file in Supabase → SQL Editor → New query → paste the whole file 
 4. `pin-reset.sql` — Forgot PIN with security question + date of birth
 5. `save-permissions.sql` — who may save which data
 5a. `sankalpam-private.sql` — Sankalpam details and donor contacts for admins; Rota Leads only this week's sponsors
+5b. `donor-master-private.sql` — donors' Gift Aid address and notes, and monthly standing orders, for admins only
 6. `first-admin.sql` — lets the first admin in
 
 Then:
