@@ -6609,22 +6609,21 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       {/* New sponsorship */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={()=>setListOpen(!listOpen)} className="flex-1 min-w-[12rem] flex items-center gap-2 text-left">
+          <div className="flex-1 min-w-[12rem] flex items-center gap-2">
             <h2 className="font-bold text-slate-800">🤝 Sponsorships and donations</h2>
             <span className="bg-slate-100 text-slate-600 text-xs font-semibold px-2 py-0.5 rounded-full">{records.length}</span>
-          </button>
+          </div>
           {!form && <button onClick={()=>setForm(blank)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold">+ New sponsorship</button>}
-          <button onClick={()=>setListOpen(!listOpen)} className={"text-xs font-bold px-3 py-2 rounded-xl " + (listOpen ? "bg-slate-100 text-slate-600" : "bg-indigo-50 text-indigo-700 border border-indigo-200")}>{listOpen ? "Hide list ▲" : "Show list ▼"}</button>
         </div>
         {form && <SponsorshipForm key={form.id || "new"} initial={form} items={items} sevas={sevas} budgets={budgets} donors={knownDonors} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast}/>}
       </div>
       <DonorBook donors={donors} upDonors={upDonors} sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast}/>
 
       {/* All records */}
-      {listOpen && (<>
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <Foldable icon="📜" title={"All sponsorships (" + records.length + ")"} note={records.filter(r => r.status === "Active").length + " active · " + records.filter(r => r.status === "Upcoming").length + " upcoming · " + records.filter(r => r.status === "Completed").length + " completed"}>
+      <div className="space-y-3">
         <div className="flex gap-2 flex-wrap items-center">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex-1">All sponsorships ({records.length})</h3>
+          <span className="flex-1"/>
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search donor…" className={ic+" w-36"}/>
           <select value={itemFilter} onChange={e=>setItemFilter(e.target.value)} className={ic}><option value="">All items</option>{items.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className={ic}><option value="">Any status</option>{["Upcoming","Active","Completed"].map(x => <option key={x}>{x}</option>)}</select>
@@ -6661,13 +6660,13 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
           </div>
         )}
       </div>
-
-      </>)}
+      </Foldable>
 
       {/* Item-wise report */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <Foldable icon="📊" title="Item report" note="Sponsors, money and days for one item">
+      <div className="space-y-3">
         <div className="flex gap-2 flex-wrap items-center">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex-1">📊 Item report</h3>
+          <span className="flex-1"/>
           <select value={reportItem} onChange={e=>setReportItem(e.target.value)} className={ic}><option value="">Choose an item…</option>{items.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           {repArea && rep.length > 0 && <button onClick={reportPdf} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg font-bold">🖨 PDF</button>}
         </div>
@@ -6693,6 +6692,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
           )}
         </>)}
       </div>
+      </Foldable>
 
       {/* Items people can sponsor */}
       <Foldable icon="📋" title="Items that can be sponsored" note={items.length ? items.map(a=>a.name).join(" · ") : "None yet"}>
