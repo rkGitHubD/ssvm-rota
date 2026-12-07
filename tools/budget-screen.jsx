@@ -45,7 +45,16 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
     upSponsorships(sponsorships.map(a => to[a.id] ? { ...a, name: to[a.id] } : a));
     upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: (x.lines || []).map(l => { const r = renames.find(z => z.l.id === l.id); return r ? { ...l, itemId: r.it.id } : l; }) } : x));
     setRenOpen(false); showToast(renames.length + " item" + (renames.length === 1 ? "" : "s") + " renamed"); };
-  const saveLines = () => { upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: draft.map(l => { const it = lineItemOf(items, l); return it && !l.itemId ? { ...l, itemId: it.id } : l; }) } : x)); setDraft(null); setOpenLine(null); showToast("Budget saved"); };
+  const saveLines = () => {
+    // a renamed line renames its item (and that item's lines in other budgets)
+    const old = b.lines || [], tied = draft.map(l => { const o = old.find(x => x.id === l.id), it = lineItemOf(items, o || l) || lineItemOf(items, l); return { l: it && !l.itemId ? { ...l, itemId: it.id } : l, it }; });
+    for (const { l } of tied) if (!(l.label || "").trim()) return showToast("Every item needs a name", "error");
+    const ren = tied.filter(({ l, it }) => it && l.label.trim() !== it.name);
+    for (const { l, it } of ren) if (items.some(x => x.id !== it.id && x.name.trim().toLowerCase() === l.label.trim().toLowerCase())) return showToast("There's already an item called " + l.label.trim() + " — use Merge in Sponsorships → Items that can be sponsored", "error");
+    let sp = sponsorships, bg = budgets.map(x => x.id === b.id ? { ...x, lines: tied.map(z => ({ ...z.l, label: z.l.label.trim() })) } : x);
+    ren.forEach(({ l, it }) => { const r = renameItemAll(sp, bg, it.id, l.label.trim()); sp = r.sp; bg = r.bg; });
+    if (ren.length) upSponsorships(sp);
+    upBudgets(bg); setDraft(null); setOpenLine(null); showToast("Budget saved" + (ren.length ? " — " + ren.length + " item" + (ren.length === 1 ? "" : "s") + " renamed" : "")); };
   const saveHdr = () => { const yr = parseInt(hdr.year), name = (hdr.name || "").trim();
     if (!(yr > 2000)) return showToast("Enter the year", "error");
     if (!name) return showToast(hdr.kind === "yearly" ? "Enter a name" : "Choose or type the occasion", "error");
@@ -133,6 +142,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
                   <td className="text-right pl-1 py-1.5"><span className={"font-bold " + (p >= 100 ? "text-emerald-700" : p >= 50 ? "text-amber-600" : "text-red-600")}>{c > 0 ? p + "%" : "—"}</span></td>
                 </tr>
                 {op && <tr className="bg-indigo-50 border-b border-indigo-100"><td colSpan="5" className="p-2">
+                  <label className={lbl + " mb-2"}>Name{lineItemOf(items, l) ? " (also renames the sponsorable item)" : ""}<input value={l.label || ""} onChange={e=>setL(l.id, "label", e.target.value)} className={ic}/></label>
                   <div className="grid grid-cols-3 gap-2 items-end">
                     <label className={lbl}>How many<input type="number" min="0" value={l.qty} onChange={e=>setL(l.id, "qty", e.target.value)} className={ic}/></label>
                     <label className={lbl}>Per<select value={k.unit} onChange={e=>setL(l.id, "unit", e.target.value)} className={ic}>{LINE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
