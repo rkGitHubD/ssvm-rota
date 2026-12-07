@@ -107,7 +107,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             <th className="text-left py-1.5">Item</th><th className="text-right px-1">Budget</th><th className="text-right px-1">Met</th><th className="text-right px-1">Left</th><th className="text-right pl-1">%</th></tr></thead>
           <tbody>
             {lines.length === 0 && <tr><td colSpan="5" className="py-4 text-center text-slate-400">No items yet — tap <b>+ Add item</b>.</td></tr>}
-            {lines.map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
+            {lines.slice().sort((x, y) => lineName(x).localeCompare(lineName(y))).map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
               return (<React.Fragment key={l.id}>
                 <tr onClick={()=>setOpenLine(op ? null : l.id)} className={"border-b border-slate-100 cursor-pointer align-top " + (op ? "bg-indigo-50" : "")}>
                   <td className="py-1.5 pr-1"><div className="font-semibold text-slate-800 text-[13px]">{lineName(l)}</div><div className="text-[10px] text-slate-400">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</div></td>

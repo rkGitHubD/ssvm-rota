@@ -5908,6 +5908,7 @@ const SP_STATUS_CLS = { Completed:"bg-slate-100 text-slate-600", Active:"bg-emer
 const shortDay = x => x ? new Date(x+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"}) : "—";
 
 // New / edit form — defined at the top level so typing never loses focus
+const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "en", { sensitivity: "base" });
 function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onSave, onCancel, showToast }) {
   const [f, setF] = useState(initial);
   const [oneDate, setOneDate] = useState("");
@@ -5936,7 +5937,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   };
   const curArea = (f.itemKey || "").startsWith("a:") ? items.find(a => a.id === f.itemKey.slice(2)) : null;
   // only items added under "Items that can be sponsored" (not services); the current one when editing
-  const choices = items.filter(a => !a.serviceId || (initial.itemKey === "a:" + a.id));
+  const choices = items.filter(a => !a.serviceId || (initial.itemKey === "a:" + a.id)).sort(byName);
   const already = curArea ? (curArea.donations || []).filter(d => d.id !== f.id) : [];
   // the item's budget line for the year of this sponsorship
   const bYear = dates.length ? parseInt(dates[0].slice(0, 4)) : new Date().getFullYear();
@@ -6656,7 +6657,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
         <div className="flex gap-2 flex-wrap items-center">
           <span className="flex-1"/>
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search donor…" className={ic+" w-36"}/>
-          <select value={itemFilter} onChange={e=>setItemFilter(e.target.value)} className={ic}><option value="">All items</option>{items.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select value={itemFilter} onChange={e=>setItemFilter(e.target.value)} className={ic}><option value="">All items</option>{items.slice().sort(byName).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className={ic}><option value="">Any status</option>{["Upcoming","Active","Completed"].map(x => <option key={x}>{x}</option>)}</select>
           {budgets.length > 0 && <select value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)} className={ic}><option value="">Any budget</option><option value="none">Not linked</option>{budgets.slice().sort((a,b)=>b.year-a.year).map(b => <option key={b.id} value={b.id}>{budgetLabel(b)}</option>)}</select>}
           {shown.length > 0 && <button onClick={repArea ? reportPdf : listPdf} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg font-bold">🖨 {repArea ? repArea.name + " report" : "PDF"}</button>}
@@ -6694,9 +6695,9 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       </Foldable>
 
       {/* Items people can sponsor */}
-      <Foldable icon="📋" title="Items that can be sponsored" note={items.filter(a => !a.serviceId).length ? items.filter(a => !a.serviceId).map(a=>a.name).join(" · ") : "None yet"}>
+      <Foldable icon="📋" title="Items that can be sponsored" note={items.filter(a => !a.serviceId).length ? items.filter(a => !a.serviceId).sort(byName).map(a=>a.name).join(" · ") : "None yet"}>
         <div className="space-y-2">
-          {items.filter(a => !a.serviceId).map(a => (
+          {items.filter(a => !a.serviceId).sort(byName).map(a => (
             <div key={a.id} className="flex items-center gap-2 text-sm">
               {renId === a.id
                 ? <><input value={renTo} onChange={e=>setRenTo(e.target.value)} className={ic+" flex-1"} autoFocus/>
@@ -7236,7 +7237,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             <th className="text-left py-1.5">Item</th><th className="text-right px-1">Budget</th><th className="text-right px-1">Met</th><th className="text-right px-1">Left</th><th className="text-right pl-1">%</th></tr></thead>
           <tbody>
             {lines.length === 0 && <tr><td colSpan="5" className="py-4 text-center text-slate-400">No items yet — tap <b>+ Add item</b>.</td></tr>}
-            {lines.map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
+            {lines.slice().sort((x, y) => lineName(x).localeCompare(lineName(y))).map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
               return (<React.Fragment key={l.id}>
                 <tr onClick={()=>setOpenLine(op ? null : l.id)} className={"border-b border-slate-100 cursor-pointer align-top " + (op ? "bg-indigo-50" : "")}>
                   <td className="py-1.5 pr-1"><div className="font-semibold text-slate-800 text-[13px]">{lineName(l)}</div><div className="text-[10px] text-slate-400">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</div></td>
