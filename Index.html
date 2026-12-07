@@ -1333,6 +1333,7 @@ function App() {
   const upFbQuestions  = v => { setFbQuestions(v);  DB.set("rota-fbquestions",  v); };
   const upDonors       = v => { setDonors(v);       DB.set("rota-donors",       v); };
   DONOR_BOOK.list = donors || [];
+  MEMBER_BOOK.list = members || [];
   const upPoster       = v => { setPoster(v);       DB.set("rota-poster",       v); };
   const upStandingOrders = v => { setStandingOrders(v); DB.set("rota-standingorders", v); };
   const upPrasadham    = v => { setPrasadham(v);    DB.set("rota-prasadham",    v); };
@@ -6015,7 +6016,11 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
 // ─── Donors and their Sankalpam details (app data "rota-donors") ─────────────
 // [{ id, name, contact, email, gothram, nakshatram, family:[{ name, nakshatram }], notes }]
 // Kept up to date from sponsorships; used to fill the Sankalpam wherever a sponsor appears.
-const DONOR_BOOK = { list: [] };                       // set by App on each render
+const DONOR_BOOK = { list: [] };
+const MEMBER_BOOK = { list: [] };                      // set by App on each render
+// A Rota Lead's name as shown on the Rota Report ("Ramki & Deepa Family"), else their name
+const leadReportName = name => { const m = MEMBER_BOOK.list.find(x => (x.name || "").trim().toLowerCase() === String(name || "").trim().toLowerCase());
+  return (m && (m.reportName || "").trim()) || name; };                       // set by App on each render
 const donorKeyOf = n => (n || "").trim().toLowerCase();
 const donorFind = name => DONOR_BOOK.list.find(d => donorKeyOf(d.name) === donorKeyOf(name)) || null;
 const cleanFamily = fam => (fam || []).map(p => ({ name: (p.name || "").trim(), nakshatram: (p.nakshatram || "").trim() })).filter(p => p.name);
@@ -7681,6 +7686,7 @@ function MDMembers({ members, upMembers, showToast, config={} }) {
               ))}
             </div>
           </div>
+          {form.role === "primary" && <Field label="Name on the Rota Report" value={form.reportName||""} onChange={v=>setForm({...form,reportName:v})} placeholder="e.g. Ramki & Deepa Family"/>}
           <label className="flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 cursor-pointer">
             <input type="checkbox" checked={!!form.isAdmin} onChange={e=>setForm({...form,isAdmin:e.target.checked})} className="mt-0.5"/>
             <span className="text-xs text-amber-800"><b>⚙️ Admin</b> — full access to everything (Admin, Rota and Volunteer). Keeps their rota role above.</span>
@@ -9117,7 +9123,7 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
 
   // People
   h += "<div class='grid' style='grid-template-columns:repeat(5,1fr)'>"
-    + [["Rota Lead", s.rotaLead], ["Rota Support", s.rotaSupport], ["Treasury", s.treasury], ["Priest", s.priest], ["Prasadham", s.prasadhamProvider]]
+    + [["Rota Lead", leadReportName(s.rotaLead)], ["Rota Support", s.rotaSupport], ["Treasury", s.treasury], ["Priest", s.priest], ["Prasadham", s.prasadhamProvider]]
       .map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div class='v'>" + dash(v) + "</div></div>").join("") + "</div>";
   if (sponsors.length) h += "<div class='box' style='margin-bottom:6px'><div class='l'>Sponsors</div><div class='tx'>" + sponsors.join(", ") + "</div></div>";
 
