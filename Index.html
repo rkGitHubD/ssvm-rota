@@ -5955,8 +5955,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   const firstOf = d => ((d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort())[0] || d.startDate || "";
   // Budget item: "budgetId|lineId", or "none"; until chosen, the line named after the item
   const initKey = links.length ? links[0].budgetId + "|" + (links[0].lineId || "") : "";
-  const nowY = new Date().getFullYear();
-  const bOptions = budgets.filter(b => b.year === bYear || b.year === nowY || b.year === nowY + 1 || links.some(l => l.budgetId === b.id))
+  const bOptions = budgets.filter(b => b.year === bYear || links.some(l => l.budgetId === b.id))
     .sort((a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1));
   const bSel = f.bKey !== undefined ? f.bKey : initKey || (initial.id ? "" : bLine ? bLine.b.id + "|" + bLine.l.id : "");
   // dates moved into another year: the same item in that year's budget
