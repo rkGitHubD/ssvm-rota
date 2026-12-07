@@ -6601,7 +6601,9 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
   };
   const remove = r => { upSponsorships(items.map(a => a.id === r.areaId ? { ...a, donations:(a.donations||[]).filter(d => d.id !== r.id) } : a)); setDelKey(null); showToast("Sponsorship removed"); };
   const addItem = name => { const n = name.trim(); if (!n) return; if (items.some(a => a.name.toLowerCase() === n.toLowerCase())) return showToast("That item already exists","error");
-    upSponsorships([...items, { id:uid(), name:n, notes:"", donations:[] }]); setNewItem(""); showToast(n+" added"); };
+    upSponsorships([...items, { id:uid(), name:n, cat:newCat, notes:"", donations:[] }]); setNewItem(""); showToast(n+" added"); };
+  const [newCat, setNewCat] = useState("Pooja items");
+  const setItemCat = (a, c) => upSponsorships(items.map(x => x.id === a.id ? { ...x, cat: c } : x));
   const [renId, setRenId] = useState(null), [renTo, setRenTo] = useState("");
   const renameItem = a => { const n = renTo.trim(); if (!n) return showToast("Enter the item's name","error");
     if (items.some(x => x.id !== a.id && x.name.toLowerCase() === n.toLowerCase())) return showToast("That item already exists","error");
@@ -6701,6 +6703,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
                     <button onClick={()=>renameItem(a)} className="text-xs bg-indigo-600 text-white px-2.5 py-1.5 rounded-lg font-bold">Save</button>
                     <button onClick={()=>setRenId(null)} className="text-xs text-slate-500">Cancel</button></>
                 : <><span className="flex-1">{a.name} <span className="text-xs text-slate-400">({(a.donations||[]).length} record{(a.donations||[]).length!==1?"s":""})</span></span>
+                    <select value={a.cat || "Pooja items"} onChange={e=>setItemCat(a, e.target.value)} className="border border-slate-200 rounded-lg px-1.5 py-1 text-xs bg-white" title="Category, for reports">{BUDGET_LINE_KINDS.map(k => <option key={k.cat} value={k.cat}>{k.cat}</option>)}</select>
                     <button onClick={()=>{ setRenId(a.id); setRenTo(a.name); }} className="text-xs text-indigo-600">Rename</button>
                     <button onClick={()=>removeItem(a)} className="text-xs text-red-500" title="Only items with no records can be removed">Remove</button></>}
             </div>
@@ -6708,6 +6711,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
           <div className="flex gap-2">
             <input value={newItem} onChange={e=>setNewItem(e.target.value)} list="sp-ideas2" placeholder="New item, e.g. Milk" className={ic+" flex-1"}/>
             <datalist id="sp-ideas2">{SPONSOR_ITEM_IDEAS.map(x => <option key={x} value={x}/>)}</datalist>
+            <select value={newCat} onChange={e=>setNewCat(e.target.value)} className={ic}>{BUDGET_LINE_KINDS.map(k => <option key={k.cat} value={k.cat}>{k.cat}</option>)}</select>
             <button onClick={()=>addItem(newItem)} className="text-sm bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-semibold">Add item</button>
           </div>
         </div>
@@ -7053,7 +7057,7 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
   const save = () => {
     if (!f.name.trim()) return showToast(f.kind === "yearly" ? "Enter a name" : "Choose or type the festival / occasion","error");
     if (f.kind === "yearly" && budgets.some(b => b.kind === "yearly" && b.year === yr && b.id !== f.id)) return showToast("There's already a yearly budget for " + yr,"error");
-    const lines = f.lines.map(l => { const it = itemOfLine(l); return it ? { ...l, itemId: it.id, label: l.label || it.name } : l; })
+    const lines = f.lines.map(l => { const it = itemOfLine(l); return it ? { ...l, itemId: it.id, label: l.label || it.name, cat: it.cat || l.cat } : l; })
       .filter(l => (l.label || "").trim() || lineCost(l) > 0);
     if (!lines.length) return showToast("Add at least one budget line","error");
     onSave({ ...f, year: yr, name: f.name.trim(), lines });
@@ -7090,7 +7094,7 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
             <div key={l.id} className="grid grid-cols-12 gap-1.5 items-end">
               <label className={lbl + " col-span-12 sm:col-span-4"}>Item{items.length > 0 && (() => { const mi = itemOfLine(l);
                   return <select value={mi ? mi.id : l.label || l.other ? "__other" : ""} onChange={e => { const v = e.target.value, it = items.find(x => x.id === v);
-                      setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? (it ? { ...x, itemId: it.id, label: it.name, other: false } : { ...x, itemId: "", other: v === "__other", label: v === "__other" ? x.label : "" }) : x) })); }}
+                      setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? (it ? { ...x, itemId: it.id, label: it.name, other: false, cat: it.cat || "Pooja items", unit: x.unit || lineKind({ cat: it.cat || "Pooja items" }).unit } : { ...x, itemId: "", other: v === "__other", label: v === "__other" ? x.label : "" }) : x) })); }}
                     className={ic + " mb-1"}>
                     <option value="">Choose the item…</option>
                     {items.map(x => <option key={x.id} value={x.id}>🤝 {x.name}</option>)}
