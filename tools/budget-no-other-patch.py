@@ -13,5 +13,6 @@ sub('''Item{items.length > 0 && (() => { const mi = itemOfLine(l);
                   return <select value={mi ? mi.id : ""}''')
 sub('''
                     <option value="__other">Other (not a sponsorable item)…</option></select>; })()}''', '''</select>; })()}''')
+sub('col-span-12 sm:col-span-4"}>Item{items.length > 0', 'col-span-12 sm:col-span-4"}>{items.length > 0')
 open(p, "w").write(s)
 print("ok")

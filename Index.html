@@ -7092,7 +7092,7 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
           const k = lineKind(l);
           return (
             <div key={l.id} className="grid grid-cols-12 gap-1.5 items-end">
-              <label className={lbl + " col-span-12 sm:col-span-4"}>Item{items.length > 0 && (() => { const mi = itemOfLine(l);
+              <label className={lbl + " col-span-12 sm:col-span-4"}>{items.length > 0 && (() => { const mi = itemOfLine(l);
                   if (!mi && (l.label || l.other)) return null;
                   return <select value={mi ? mi.id : ""} onChange={e => { const v = e.target.value, it = items.find(x => x.id === v);
                       setF(p => ({ ...p, lines: p.lines.map(x => x.id === l.id ? (it ? { ...x, itemId: it.id, label: it.name, other: false, cat: it.cat || "Pooja items", unit: x.unit || lineKind({ cat: it.cat || "Pooja items" }).unit } : { ...x, itemId: "", other: v === "__other", label: v === "__other" ? x.label : "" }) : x) })); }}
