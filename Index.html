@@ -5908,14 +5908,6 @@ const SP_STATUS_CLS = { Completed:"bg-slate-100 text-slate-600", Active:"bg-emer
 const shortDay = x => x ? new Date(x+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"}) : "—";
 
 // New / edit form — defined at the top level so typing never loses focus
-// Sponsorable items are the budget lines: a line's short name ("Full fat milk — 4 pints" → "Full fat milk"),
-// and the sponsorship item (area) that goes with a line — its name's words all appear in the line
-const lineItemName = l => String(l.label || l.cat || "").split(" — ")[0].trim() || l.cat;
-const itemWordsOf = n => String(n || "").toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3);
-const areaForLine = (items, l) => { const t = ((l.label || "") + " " + l.cat).toLowerCase();
-  return (items || []).find(a => !a.serviceId && itemWordsOf(a.name).length && itemWordsOf(a.name).every(w => t.includes(w))) || null; };
-const lineForArea = (lines, a) => a && itemWordsOf(a.name).length ? (lines || []).find(({ l }) => itemWordsOf(a.name).every(w => ((l.label || "") + " " + l.cat).toLowerCase().includes(w))) || null : null;
-
 function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onSave, onCancel, showToast }) {
   const [f, setF] = useState(initial);
   const [oneDate, setOneDate] = useState("");
@@ -5931,12 +5923,12 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   const toggleLink = b => setF({ ...f, budgetLinks: links.some(l => l.budgetId === b.id) ? links.filter(l => l.budgetId !== b.id)
     : [...links, { budgetId: b.id, amount: Math.max(0, (parseFloat(f.amount) || 0) - linked).toFixed(2) }] });
   const save = again => {
-    if (!f.itemKey) return showToast("Choose the budget item being sponsored","error");
+    if (!f.itemKey) return showToast("Choose what is being sponsored","error");
     if (!f.donor.trim()) return showToast("Enter the sponsor's name","error");
-
+    if (f.itemKey === "new" && !f.newItem.trim()) return showToast("Type the new item's name","error");
     if (!(parseFloat(f.amount) >= 0) || f.amount === "") return showToast("Enter the amount paid","error");
     if (!dates.length) return showToast(f.frequency === "one-off" ? "Add at least one date" : "Choose a start date","error");
-
+    if (!bSel && bOptions.length) return showToast("Choose the budget item this sponsorship goes against","error");
     const amt = parseFloat(f.amount).toFixed(2);
     const outLinks = bSel === initKey && links.length > 1 ? links      // an older split between budgets stays as it was
       : bSel && bSel !== "none" ? [{ budgetId: bSel.split("|")[0], ...(bSel.split("|")[1] ? { lineId: bSel.split("|")[1] } : {}), amount: amt }] : [];
@@ -5958,13 +5950,6 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   const bOptions = budgets.filter(b => b.year === bYear || links.some(l => l.budgetId === b.id))
     .sort((a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1));
   const bSel = f.bKey !== undefined ? f.bKey : initKey || (initial.id ? "" : bLine ? bLine.b.id + "|" + bLine.l.id : "");
-  // dates moved into another year: the same item in that year's budget
-  useEffect(() => { if (!bSel || bSel === "none") return; const b = budgets.find(x => x.id === bSel.split("|")[0]); if (!b || b.year === bYear) return;
-    const l = (b.lines || []).find(x => x.id === bSel.split("|")[1]); if (!l) return;
-    const nb = budgets.filter(x => x.year === bYear && x.kind === b.kind).flatMap(x => (x.lines || []).map(y => ({ x, y }))).find(({ y }) => lineName(y) === lineName(l));
-    if (nb) setF(p => ({ ...p, bKey: nb.x.id + "|" + nb.y.id })); }, [bYear]);
-  const yearLines = bOptions.flatMap(b => (b.lines || []).map(l => ({ b, l })));
-  const looseItems = choices.filter(a => !lineForArea(yearLines, a)).sort((x, y) => x.name.localeCompare(y.name));
   const selB = bSel && bSel !== "none" ? budgets.find(b => b.id === bSel.split("|")[0]) : null;
   const selL = selB ? (selB.lines || []).find(l => l.id === bSel.split("|")[1]) : null;
   // achieved on that line: sponsorships linked to it, plus this item's unlinked sponsorships, in its year
@@ -5977,19 +5962,22 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
     <div className="space-y-3">
       <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 grid sm:grid-cols-2 gap-3">
       <div className="sm:col-span-2 text-xs font-extrabold uppercase tracking-wider text-indigo-700">1 · What is being sponsored</div>
-      <label className={lbl + " sm:col-span-2"}>Sponsoring (budget item) *
-        <select value={bSel && bSel !== "none" ? "L:" + bSel : (f.itemKey || "").startsWith("a:") ? f.itemKey : ""} onChange={e => { const v = e.target.value;
-            if (v.startsWith("L:")) { const key = v.slice(2), b = budgets.find(x => x.id === key.split("|")[0]), l = b && (b.lines || []).find(x => x.id === key.split("|")[1]);
-              const ar = l ? areaForLine(items, l) : null;
-              setF({ ...f, bKey: key, itemKey: ar ? "a:" + ar.id : "l:" + key, newItem: ar ? "" : (l ? lineItemName(l) : "") }); }
-            else setF({ ...f, itemKey: v, bKey: v ? "none" : "" }); }} className={ic}>
-          <option value="">Choose a budget item…</option>
-          {bOptions.map(b => <optgroup key={b.id} label={(b.kind === "yearly" ? "" : "★ ") + budgetLabel(b)}>
-            {(b.lines || []).map(l => <option key={l.id} value={"L:" + b.id + "|" + l.id}>{lineName(l)} — {gbp0(lineCost(l))}</option>)}</optgroup>)}
-          {looseItems.length > 0 && <optgroup label="Not in a budget">{looseItems.map(a => <option key={a.id} value={"a:" + a.id}>{a.name}</option>)}</optgroup>}
+      <label className={lbl}>Sponsoring *
+        <select value={f.itemKey} onChange={e=>setF({...f,itemKey:e.target.value})} className={ic}>
+          <option value="">Choose an item…</option>
+          {choices.slice().sort((x, y) => x.name.localeCompare(y.name)).map(a => <option key={a.id} value={"a:"+a.id}>{a.name}</option>)}
         </select>
-        {!bOptions.some(b => (b.lines || []).length) && <span className="text-[11px] font-normal text-amber-700">No {bYear} budget items yet — add them in Finance → Budgets</span>}</label>
+        {choices.length === 0 && <span className="text-[11px] font-normal text-amber-700">Add items first under “Items that can be sponsored” below</span>}</label>
       <label className={lbl}>Amount paid £ *<input type="number" min="0" step="0.01" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})} placeholder="e.g. 51.00" className={ic}/></label>
+      <label className={lbl + " sm:col-span-2"}>Budget item *
+        <select value={bSel} onChange={e => setF({ ...f, bKey: e.target.value })} className={ic + (bOptions.length && !bSel ? " border-amber-400" : "")}>
+          <option value="">{bOptions.length ? "Choose the budget item…" : "No " + bYear + " budget yet"}</option>
+          {bOptions.map(b => <optgroup key={b.id} label={(b.kind === "yearly" ? "" : "★ ") + budgetLabel(b)}>
+            {(b.lines || []).length ? b.lines.map(l => <option key={l.id} value={b.id + "|" + l.id}>{lineName(l)} — {gbp0(lineCost(l))}</option>)
+              : <option value={b.id + "|"}>Whole budget — {gbp0(budgetCost(b))}</option>}</optgroup>)}
+          <option value="none">Not in a budget</option>
+        </select>
+        {bSel === initKey && links.length > 1 && <span className="text-[11px] font-normal text-slate-500">Split between {links.length} budgets as saved before — choose one item to replace the split</span>}</label>
       <label className={lbl}>How often
         <select value={f.frequency} onChange={e=>setF({...f,frequency:e.target.value})} className={ic}>
           {FREQ_OPTIONS.map(x => <option key={x} value={x}>{x.charAt(0).toUpperCase()+x.slice(1)}</option>)}
@@ -6713,29 +6701,22 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       </div>
       </Foldable>
 
-      {/* Items people can sponsor = budget items */}
-      {(() => { const yr = new Date().getFullYear(), yrs = [yr, yr + 1];
-        const lines = budgets.filter(b => yrs.includes(b.year)).sort((a, b) => a.year - b.year).flatMap(b => (b.lines || []).map(l => ({ b, l })));
-        const loose = items.filter(a => !a.serviceId && !lineForArea(lines, a));
-        return (
-      <Foldable icon="📋" title="Items that can be sponsored" note={lines.length ? "The items of the " + [...new Set(lines.map(x => x.b.year))].join(" and ") + " budgets" : "Add budget items in Finance → Budgets"}>
-        <div className="space-y-3">
-          <p className="text-xs text-slate-500">These are the budget items — add or change them in <b>Finance → Budgets</b>, so sponsorships and budgets always use the same items.</p>
-          {[...new Set(lines.map(x => x.b.id))].map(bid => { const ls = lines.filter(x => x.b.id === bid), b = ls[0].b;
-            return (
-            <div key={bid}><div className="text-xs font-bold text-slate-600 mb-1">{(b.kind === "yearly" ? "" : "★ ") + budgetLabel(b)}</div>
-              {ls.map(({ l }) => { const ar = areaForLine(items, l), n = ar ? (ar.donations || []).length : 0;
-                return <div key={l.id} className="flex items-center gap-2 text-sm py-0.5"><span className="flex-1">{lineName(l)}</span>
-                  <span className="text-xs text-slate-400">{gbp0(lineCost(l))} · {n} record{n !== 1 ? "s" : ""}</span></div>; })}
-            </div>); })}
-          {loose.length > 0 && <div><div className="text-xs font-bold text-slate-600 mb-1">Not in a budget</div>
-            {loose.map(a => (
-              <div key={a.id} className="flex items-center gap-2 text-sm py-0.5">
-                <span className="flex-1">{a.name} <span className="text-xs text-slate-400">({(a.donations||[]).length} record{(a.donations||[]).length!==1?"s":""})</span></span>
-                <button onClick={()=>removeItem(a)} className="text-xs text-red-500" title="Only items with no records can be removed">Remove</button>
-              </div>))}</div>}
+      {/* Items people can sponsor */}
+      <Foldable icon="📋" title="Items that can be sponsored" note={items.length ? items.map(a=>a.name).join(" · ") : "None yet"}>
+        <div className="space-y-2">
+          {items.map(a => (
+            <div key={a.id} className="flex items-center gap-2 text-sm">
+              <span className="flex-1">{a.name} <span className="text-xs text-slate-400">({(a.donations||[]).length} record{(a.donations||[]).length!==1?"s":""})</span></span>
+              <button onClick={()=>removeItem(a)} className="text-xs text-red-500" title="Only items with no records can be removed">Remove</button>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <input value={newItem} onChange={e=>setNewItem(e.target.value)} list="sp-ideas2" placeholder="New item, e.g. Milk" className={ic+" flex-1"}/>
+            <datalist id="sp-ideas2">{SPONSOR_ITEM_IDEAS.map(x => <option key={x} value={x}/>)}</datalist>
+            <button onClick={()=>addItem(newItem)} className="text-sm bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-semibold">Add item</button>
+          </div>
         </div>
-      </Foldable>); })()}
+      </Foldable>
     </div>
   );
 }
