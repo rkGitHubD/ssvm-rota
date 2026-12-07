@@ -6617,7 +6617,6 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
         </div>
         {form && <SponsorshipForm key={form.id || "new"} initial={form} items={items} sevas={sevas} budgets={budgets} donors={knownDonors} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast}/>}
       </div>
-      <DonorBook donors={donors} upDonors={upDonors} sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast}/>
 
       {/* All records */}
       <Foldable icon="📜" title={"All sponsorships (" + records.length + ")"} note={records.filter(r => r.status === "Active").length + " active · " + records.filter(r => r.status === "Upcoming").length + " upcoming · " + records.filter(r => r.status === "Completed").length + " completed"}>
