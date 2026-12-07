@@ -93,9 +93,33 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
   );
 }
 
+// Members are donors too: the donor list with every approved member in it, no duplicates.
+// A donor matching a member (by name, then by phone or email) takes the member's name.
+function memberSync(donors, members) {
+  const ok = (members || []).filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected");
+  let list = (donors || []).slice(); const renames = [], claimed = new Set(); let added = 0, merged = 0, touched = 0;
+  const byName = (d, n) => [d.name].concat(d.aka || []).some(x => donorKeyOf(x) === donorKeyOf(n));
+  const byContact = (d, m) => (contactKey(m.phone) && contactKey(d.contact) === contactKey(m.phone)) || (contactKey(m.email) && contactKey(d.email) === contactKey(m.email));
+  const hits = {};
+  ok.forEach(m => { hits[m.id] = list.filter(d => byName(d, m.name)); hits[m.id].forEach(d => claimed.add(d)); });
+  ok.forEach(m => { if (!hits[m.id].length) { hits[m.id] = list.filter(d => !claimed.has(d) && byContact(d, m)); hits[m.id].forEach(d => claimed.add(d)); } });
+  ok.forEach(m => { const name = m.name.trim(), hit = hits[m.id];
+    if (!hit.length) { list.push({ id: uid(), name, ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; return; }
+    const [keep, ...rest] = hit;
+    if (!rest.length && keep.name === name && (keep.contact || !m.phone) && (keep.email || !m.email)) return;
+    const rec = { ...keep }; touched++;
+    rest.forEach(r => Object.keys(r).forEach(k => { const v = rec[k]; if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) rec[k] = r[k]; }));
+    hit.forEach(d => { if (d.name !== name) renames.push({ from: d.name, to: name }); });
+    rec.aka = [...new Set(hit.flatMap(d => [d.name].concat(d.aka || [])))].filter(n => donorKeyOf(n) !== donorKeyOf(name));
+    if (!rec.aka.length) delete rec.aka;
+    rec.name = name; if (!rec.contact && m.phone) rec.contact = m.phone.trim(); if (!rec.email && m.email) rec.email = m.email.trim();
+    list = list.filter(d => !rest.includes(d)).map(d => d === keep ? rec : d); merged += rest.length; });
+  return { donors: list.sort((a, b) => a.name.localeCompare(b.name)), renames, added, merged, changed: added + touched > 0 };
+}
+
 // Temple Admin → 🧾 Donors: a plain list with ticks for standing orders and sponsorships;
 // tap a donor to edit or delete them
-function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, standingOrders = [], upStandingOrders, showToast }) {
+function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, standingOrders = [], upStandingOrders, showToast, members = [] }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState(null);         // the donor being edited, or a new one (no id)
@@ -103,6 +127,25 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const [showLoose, setShowLoose] = useState(false);
   const today = localDay(new Date()), nowYm = today.slice(0, 7);
   const find = donorIndex(donors);
+  const okMembers = members.filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected");
+  const memberIx = donorIndex(okMembers.map(m => ({ ...m, contact: m.phone })));
+  const isMember = d => okMembers.some(m => donorKeyOf(m.name) === donorKeyOf(d.name));
+  const sync = memberSync(donors, members);
+  const pendingMembers = okMembers.filter(m => !donors.some(d => donorKeyOf(d.name) === donorKeyOf(m.name))).length;
+  const applySync = () => {
+    upDonors(sync.donors);
+    const to = {}; sync.renames.forEach(r => { to[donorKeyOf(r.from)] = r.to; });
+    const ren = n => to[donorKeyOf(n)];
+    if (upSponsorships && sponsorships.some(a => (a.donations || []).some(d => ren(d.donor))))
+      upSponsorships(sponsorships.map(a => ({ ...a, donations: (a.donations || []).map(d => ren(d.donor) ? { ...d, donor: ren(d.donor) } : d) })));
+    if (upStandingOrders && standingOrders.some(o => ren(o.name))) upStandingOrders(standingOrders.map(o => ren(o.name) ? { ...o, name: ren(o.name) } : o));
+    showToast([sync.added ? sync.added + " member" + (sync.added === 1 ? "" : "s") + " added" : "", sync.renames.length ? sync.renames.length + " renamed to their member name" : "",
+      sync.merged ? sync.merged + " duplicate" + (sync.merged === 1 ? "" : "s") + " merged" : ""].filter(Boolean).join(" · ") || "Donor list up to date");
+  };
+  // the app header stays at the top; the list headings sit just under it
+  const [top, setTop] = useState(0);
+  useEffect(() => { const f = () => { const h = document.querySelector("header"); setTop(h && getComputedStyle(h).position === "sticky" ? h.offsetHeight : 0); };
+    f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   // Standing orders and sponsorships (pooja bookings included), by donor
   const so = {}, sp = {}, loose = {};
   const keyOf = d => d.id || d.name;
@@ -118,10 +161,10 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
       + (parseFloat(d.amount) ? " · " + gbpRate(parseFloat(d.amount)) : ""), on: !last || last >= today }); }));
   const tick = list => !list ? null : list.some(x => x.on) ? "now" : "past";
   const list = donors.filter(d => (!q || [d.name, (d.aka || []).join(" "), d.contact, d.email].join(" ").toLowerCase().includes(q.toLowerCase()))
-      && (!filter || (filter === "so" ? so[keyOf(d)] : filter === "sp" ? sp[keyOf(d)] : filter === "both" ? so[keyOf(d)] && sp[keyOf(d)] : !so[keyOf(d)] && !sp[keyOf(d)])))
+      && (!filter || (filter === "member" ? isMember(d) : filter === "so" ? so[keyOf(d)] : filter === "sp" ? sp[keyOf(d)] : filter === "both" ? so[keyOf(d)] && sp[keyOf(d)] : !so[keyOf(d)] && !sp[keyOf(d)])))
     .slice().sort((a, b) => a.name.localeCompare(b.name));
   const looseList = Object.values(loose).sort((a, b) => a.name.localeCompare(b.name));
-  const nSo = donors.filter(d => so[keyOf(d)]).length, nSp = donors.filter(d => sp[keyOf(d)]).length;
+  const nSo = donors.filter(d => so[keyOf(d)]).length, nSp = donors.filter(d => sp[keyOf(d)]).length, nMem = donors.filter(isMember).length;
   const ic = "w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
   const lbl = "text-xs font-semibold text-slate-600 flex flex-col gap-1";
   const blank = { name:"", contact:"", email:"", giftAid:false, gaHouse:"", gaPostcode:"", gothram:"", nakshatram:"", family:[], notes:"" };
@@ -197,25 +240,34 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
 
   return (
     <div className="space-y-3">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4 space-y-3">
+      {sync.changed && (
+        <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 flex items-center gap-2 flex-wrap">
+          <div className="flex-1 min-w-[12rem] text-xs text-sky-900"><b>👥 Members are donors too.</b> {pendingMembers ? pendingMembers + " member" + (pendingMembers === 1 ? " isn't" : "s aren't") + " in the donor list yet. " : ""}
+            {sync.renames.length ? sync.renames.length + " donor" + (sync.renames.length === 1 ? "" : "s") + " will take their member name (" + sync.renames.slice(0, 3).map(r => r.from + " → " + r.to).join(", ") + (sync.renames.length > 3 ? "…" : "") + "). " : ""}
+            {sync.merged ? sync.merged + " duplicate" + (sync.merged === 1 ? "" : "s") + " will be merged. " : ""}No one is added twice.</div>
+          <button onClick={applySync} className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-2 rounded-xl text-xs font-bold">Add members</button>
+        </div>)}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 pb-3 sm:px-4 sm:pb-4">
+        <div className="sticky z-20 bg-white pt-3 sm:pt-4 space-y-2" style={{ top }}>
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="font-bold text-slate-800 flex-1">🧾 Donors <span className="text-xs font-normal text-slate-500">· {donors.length} · {nSo} on standing orders · {nSp} sponsoring</span></h2>
+          <h2 className="font-bold text-slate-800 flex-1">🧾 Donors <span className="text-xs font-normal text-slate-500">· {donors.length} · {nMem} members · {nSo} on standing orders · {nSp} sponsoring</span></h2>
           {!(form && !form.id) && <button onClick={() => { setForm(blank); setDelId(false); }} className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ Add donor</button>}
         </div>
-        {form && !form.id && editor}
         <div className="flex gap-2">
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white flex-1 min-w-0"/>
           <select value={filter} onChange={e => setFilter(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">
-            <option value="">All</option><option value="so">Standing order</option><option value="sp">Sponsorship</option><option value="both">Both</option><option value="none">Neither</option></select>
+            <option value="">All</option><option value="member">Members</option><option value="so">Standing order</option><option value="sp">Sponsorship</option><option value="both">Both</option><option value="none">Neither</option></select>
         </div>
-        <div>
           <div className="grid grid-cols-[1fr,4.5rem,4.5rem] items-end text-[10px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-1.5 px-1">
             <span>Donor</span><span className="text-center leading-tight">Standing order</span><span className="text-center">Sponsor</span></div>
+        </div>
+        {form && !form.id && <div className="pt-2">{editor}</div>}
+        <div>
           {list.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">No donors to show.</p> : list.map(d => { const isOpen = form && form.id && form.id === d.id;
             return (
               <div key={keyOf(d)} className="border-b border-slate-100">
                 <button onClick={() => open(d)} className={"w-full grid grid-cols-[1fr,4.5rem,4.5rem] items-center text-left py-2 px-1 rounded-lg " + (isOpen ? "bg-indigo-50" : "hover:bg-slate-50")}>
-                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{d.name}</span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{d.name}{isMember(d) && <span className="ml-1.5 text-[10px]" title="Member">👥</span>}</span>
                     {(d.contact || d.email) && <span className="block text-[11px] text-slate-400 truncate">{d.contact || d.email}</span>}</span>
                   <span className="text-center"><Tick t={tick(so[keyOf(d)])}/></span>
                   <span className="text-center"><Tick t={tick(sp[keyOf(d)])}/></span>
