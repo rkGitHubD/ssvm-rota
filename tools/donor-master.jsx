@@ -272,7 +272,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
             return (
               <div key={keyOf(d)} className="border-b border-slate-100">
                 <button onClick={() => open(d)} className={"w-full grid grid-cols-[1fr,4.5rem,4.5rem] items-center text-left py-2 px-1 rounded-lg " + (isOpen ? "bg-indigo-50" : "hover:bg-slate-50")}>
-                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 break-words">{d.name}<span className={"ml-1.5 align-middle whitespace-nowrap text-[10px] font-bold px-1.5 py-px rounded border " + tagOf(d).c}>{tagOf(d).t}</span></span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 break-words">{d.name}{isMember(d) && <span className={"ml-1.5 align-middle whitespace-nowrap text-[10px] font-bold px-1.5 py-px rounded border " + tagOf(d).c}>{tagOf(d).t}</span>}</span>
                     {(d.contact || d.email) && <span className="block text-[11px] text-slate-400 truncate">{d.contact || d.email}</span>}</span>
                   <span className="text-center"><Tick t={tick(so[keyOf(d)])}/></span>
                   <span className="text-center"><Tick t={tick(sp[keyOf(d)])}/></span>
