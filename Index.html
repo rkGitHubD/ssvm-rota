@@ -6169,7 +6169,12 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const find = donorIndex(donors);
   const okMembers = members.filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected");
   const memberIx = donorIndex(okMembers.map(m => ({ ...m, contact: m.phone })));
-  const isMember = d => okMembers.some(m => donorKeyOf(m.name) === donorKeyOf(d.name));
+  const memberFor = d => okMembers.find(m => donorKeyOf(m.name) === donorKeyOf(d.name)) || null;
+  const isMember = d => !!memberFor(d);
+  const tagOf = d => { const m = memberFor(d); if (!m) return { t: "Donor", c: "bg-slate-100 text-slate-600 border-slate-200" };
+    if (m.isAdmin) return { t: "Admin", c: "bg-purple-50 text-purple-700 border-purple-200" };
+    return m.role === "primary" ? { t: "Rota Lead", c: "bg-indigo-50 text-indigo-700 border-indigo-200" }
+      : m.role === "secondary" ? { t: "Secondary", c: "bg-sky-50 text-sky-700 border-sky-200" } : { t: "Volunteer", c: "bg-teal-50 text-teal-700 border-teal-200" }; };
   const sync = memberSync(donors, members);
   const pendingMembers = okMembers.filter(m => !donors.some(d => donorKeyOf(d.name) === donorKeyOf(m.name))).length;
   const applySync = () => {
@@ -6201,7 +6206,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
       + (parseFloat(d.amount) ? " · " + gbpRate(parseFloat(d.amount)) : ""), on: !last || last >= today }); }));
   const tick = list => !list ? null : list.some(x => x.on) ? "now" : "past";
   const list = donors.filter(d => (!q || [d.name, (d.aka || []).join(" "), d.contact, d.email].join(" ").toLowerCase().includes(q.toLowerCase()))
-      && (!filter || (filter === "member" ? isMember(d) : filter === "so" ? so[keyOf(d)] : filter === "sp" ? sp[keyOf(d)] : filter === "both" ? so[keyOf(d)] && sp[keyOf(d)] : !so[keyOf(d)] && !sp[keyOf(d)])))
+      && (!filter || (filter === "member" ? isMember(d) : filter === "donor" ? !isMember(d) : filter === "so" ? so[keyOf(d)] : filter === "sp" ? sp[keyOf(d)] : filter === "both" ? so[keyOf(d)] && sp[keyOf(d)] : !so[keyOf(d)] && !sp[keyOf(d)])))
     .slice().sort((a, b) => a.name.localeCompare(b.name));
   const looseList = Object.values(loose).sort((a, b) => a.name.localeCompare(b.name));
   const nSo = donors.filter(d => so[keyOf(d)]).length, nSp = donors.filter(d => sp[keyOf(d)]).length, nMem = donors.filter(isMember).length;
@@ -6296,7 +6301,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
         <div className="flex gap-2">
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white flex-1 min-w-0"/>
           <select value={filter} onChange={e => setFilter(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">
-            <option value="">All</option><option value="member">Members</option><option value="so">Standing order</option><option value="sp">Sponsorship</option><option value="both">Both</option><option value="none">Neither</option></select>
+            <option value="">All</option><option value="member">Members</option><option value="donor">Donors only (not members)</option><option value="so">Standing order</option><option value="sp">Sponsorship</option><option value="both">Both</option><option value="none">Neither</option></select>
         </div>
           <div className="grid grid-cols-[1fr,4.5rem,4.5rem] items-end text-[10px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-1.5 px-1">
             <span>Donor</span><span className="text-center leading-tight">Standing order</span><span className="text-center">Sponsor</span></div>
@@ -6307,7 +6312,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
             return (
               <div key={keyOf(d)} className="border-b border-slate-100">
                 <button onClick={() => open(d)} className={"w-full grid grid-cols-[1fr,4.5rem,4.5rem] items-center text-left py-2 px-1 rounded-lg " + (isOpen ? "bg-indigo-50" : "hover:bg-slate-50")}>
-                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 truncate">{d.name}{isMember(d) && <span className="ml-1.5 text-[10px]" title="Member">👥</span>}</span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800 break-words">{d.name}<span className={"ml-1.5 align-middle whitespace-nowrap text-[10px] font-bold px-1.5 py-px rounded border " + tagOf(d).c}>{tagOf(d).t}</span></span>
                     {(d.contact || d.email) && <span className="block text-[11px] text-slate-400 truncate">{d.contact || d.email}</span>}</span>
                   <span className="text-center"><Tick t={tick(so[keyOf(d)])}/></span>
                   <span className="text-center"><Tick t={tick(sp[keyOf(d)])}/></span>
