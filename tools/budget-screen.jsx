@@ -27,8 +27,11 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const lbl = "block text-[11px] font-semibold text-slate-500";
   const choose = id => { if (draft) return showToast("Save or discard the changes first", "error"); setSelId(id); setOpenLine(null); setAdding(null); setDelAsk(false); };
 
+  // an item can be in a budget only once (by link or by the same name)
+  const inBudget = x => lines.some(l => l.itemId === x.id || lineName(l).trim().toLowerCase() === x.name.trim().toLowerCase());
   const addItem = () => { const it = items.find(x => x.id === adding.itemId);
     if (!it) return showToast("Choose the item", "error");
+    if (inBudget(it)) return showToast(it.name + " is already in this budget — tap its row to change it", "error");
     if (!(parseFloat(adding.qty) > 0) || !(parseFloat(adding.rate) >= 0) || adding.rate === "") return showToast("Enter how many and the cost", "error");
     setDraft([...lines, { id: uid(), itemId: it.id, label: it.name, cat: it.cat || "Pooja items", qty: adding.qty, unit: adding.unit, rate: (parseFloat(adding.rate) || 0).toFixed(2) }]);
     setAdding(null); };
@@ -136,7 +139,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
             <label className={lbl}>Sponsorable item<select value={adding.itemId} onChange={e=>{ const x = items.find(y => y.id === e.target.value); setAdding({ ...adding, itemId: e.target.value, unit: x ? lineKind({ cat: x.cat || "Pooja items" }).unit : adding.unit }); }} className={ic}>
               <option value="">Choose…</option>
-              {items.map(x => <option key={x.id} value={x.id} disabled={lines.some(l => l.itemId === x.id)}>{x.name}{lines.some(l => l.itemId === x.id) ? " (in this budget)" : ""}</option>)}</select></label>
+              {items.filter(x => !inBudget(x)).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
             <div className="grid grid-cols-3 gap-2">
               <label className={lbl}>How many<input type="number" min="0" value={adding.qty} onChange={e=>setAdding({ ...adding, qty: e.target.value })} className={ic}/></label>
               <label className={lbl}>Per<select value={adding.unit} onChange={e=>setAdding({ ...adding, unit: e.target.value })} className={ic}>{LINE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
@@ -145,6 +148,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             <div className="flex items-center gap-2"><span className="text-sm font-black text-slate-800 flex-1">Total {gbp0((parseFloat(adding.qty) || 0) * (parseFloat(adding.rate) || 0))}</span>
               <button onClick={addItem} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-bold">Add</button>
               <button onClick={()=>setAdding(null)} className="text-xs text-slate-500 px-2">Cancel</button></div>
+            {items.length > 0 && !items.some(x => !inBudget(x)) && <p className="text-[11px] text-amber-700">Every sponsorable item is already in this budget.</p>}
             {!items.length && <p className="text-[11px] text-amber-700">No sponsorable items yet — add them in Temple Admin → Sponsorships → Items that can be sponsored.</p>}
           </div>); })()
           : <button onClick={()=>{ setAdding({ itemId: "", qty: b.kind === "yearly" ? "52" : "1", unit: b.kind === "yearly" ? "weeks" : "items", rate: "" }); setOpenLine(null); }}
