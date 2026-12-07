@@ -6113,7 +6113,7 @@ function revenueRows({ sponsorships = [], rotaSheets = [], hundi = [], standingO
     const date = dates[0] || d.startDate || ""; if (!date) return;
     if (d.bookingId) return rows.push({ stream:"rota", kind:"booking", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:0, source:"Pooja booking" });
     rows.push({ stream:"sponsor", kind:"sponsor", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:ar.name + (dates.length > 1 ? " · " + dates.length + " days" : ""),
-      amount:parseFloat(d.amount) || 0, source:"Sponsorship", budgetLinks:d.budgetLinks || [] }); }));
+      amount:parseFloat(d.amount) || 0, source:"Sponsorship", budgetLinks:d.budgetLinks || [], areaId:ar.id }); }));
   return rows;
 }
 
@@ -7032,6 +7032,11 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
     const row = { donor:r.donor || "—", item:r.item + (r.occasion ? " · " + r.occasion : ""), amount:r.amount, source:r.source, stream:r.stream, first:r.date };
     if (r.kind === "sponsor" && (r.budgetLinks || []).length) return r.budgetLinks.forEach(l => { const amt = parseFloat(l.amount) || 0;
       if (amt) put(l.budgetId, l.lineId, { ...row, amount:amt }); });
+    // a sponsorship with no budget link: its item's line in that year's budgets
+    if (r.kind === "sponsor" && r.areaId) { const y = parseInt(String(r.date).slice(0, 4));
+      const hit = budgets.filter(x => x.year === y).sort((a, b) => (a.kind === "yearly" ? 0 : 1) - (b.kind === "yearly" ? 0 : 1))
+        .map(x => ({ x, l: (x.lines || []).find(l => l.itemId === r.areaId) })).find(z => z.l);
+      if (hit) return put(hit.x.id, hit.l.id, row); }
     const cat = r.kind === "service" ? serviceBudgetCat(sevas.find(x => x.id === r.serviceId)) : streamCat(config, r.stream);
     place(row, cat, r.specialKey);
   });
@@ -7124,157 +7129,168 @@ function BudgetForm({ initial, budgets, specials = [], onSave, onCancel, showToa
 
 function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorships, specials = [], rotaSheets = [], hundi = [], config = {}, showToast, sevas = [], standingOrders = [] }) {
   const thisYear = new Date().getFullYear();
-  const years = [...new Set([thisYear, thisYear + 1, ...budgets.map(b => b.year)])].sort();
-  const [year, setYear] = useState(thisYear);
-  const [form, setForm] = useState(null);
-  const [open, setOpen] = useState(null);
-  const [delId, setDelId] = useState(null);
-  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas, standingOrders, { specials, hundi, config });
-  const list = budgets.filter(b => b.year === year).sort((a, b) => a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1);
-  const cost = list.reduce((t, b) => t + budgetCost(b), 0);
-  const got = list.reduce((t, b) => t + ((funding[b.id] || {}).total || 0), 0);
-  // Other money in this year (closed Rota Reports and hundi counts), for context
-  const yearOf = d => String(d || "").slice(0, 4) === String(year);
-  const otherIncome = rotaSheets.filter(s => s.status === "closed" && yearOf(new Date(s.date).toISOString()))
-    .reduce((t, s) => t + parseFloat((s.archanaTickets || {}).amount || 0) + parseFloat((s.donationBook || {}).amount || 0) + parseFloat((s.hundi || {}).amount || 0), 0)
-    + hundi.filter(h => yearOf(h.date)).reduce((t, h) => t + parseFloat(h.amount || 0), 0)
-    - list.reduce((t, b) => t + ((funding[b.id] || {}).rows || []).filter(r => r.source === "Rota Report" || r.source === "Hundi").reduce((x, r) => x + r.amount, 0), 0);
-
-  const save = b => {
-    upBudgets(b.id ? budgets.map(x => x.id === b.id ? b : x) : [...budgets, { ...b, id:uid() }]);
-    setForm(null); setYear(b.year); showToast(b.id ? "Budget updated" : "Budget added");
-  };
-  const remove = b => {
-    upBudgets(budgets.filter(x => x.id !== b.id));
-    // the sponsorships that counted towards it no longer do
-    if (sponsorships.some(a => (a.donations || []).some(d => (d.budgetLinks || []).some(l => l.budgetId === b.id))))
-      upSponsorships(sponsorships.map(a => ({ ...a, donations:(a.donations || []).map(d => d.budgetLinks ? { ...d, budgetLinks:d.budgetLinks.filter(l => l.budgetId !== b.id) } : d) })));
-    setDelId(null); showToast("Budget removed");
-  };
-  const pdf = () => {
-    const rows = [];
-    list.forEach(b => {
-      const c = budgetCost(b), g = (funding[b.id] || {}).total || 0;
-      rows.push({ cls:"grp", cells:[escHtml(budgetLabel(b)) + (b.date ? " · " + shortDay(b.date) : ""), b.kind === "yearly" ? "Yearly" : "Occasion", "", "", gbp2(c)] });
-      (b.lines || []).forEach(l => { const k = lineKind(l);
-        rows.push({ cls:"sub", cells:["&nbsp;&nbsp;" + escHtml(l.cat + (l.label ? " — " + l.label : "")), "", (parseFloat(l.qty) || 0) + " " + unitOf(k, l.qty), gbpRate(parseFloat(l.rate) || 0), gbp2(lineCost(l))] }); });
-      ((funding[b.id] || {}).rows || []).forEach(r => rows.push({ cls:"sub", cells:["&nbsp;&nbsp;Sponsor: " + escHtml(r.donor) + " (" + escHtml(r.item) + ")", "", "", "", "−" + gbp2(r.amount)] }));
-      rows.push({ cls:"tot", cells:["&nbsp;&nbsp;Sponsored " + gbp2(g), "", "", "Difference", "<span class='" + (g >= c ? "over" : "short") + "'>" + gapText(c, g) + "</span>"] });
-    });
-    if (!printTableReport({ title:"Budget " + year, config, fileTitle:"Budget " + year,
-      head:[["Budget / item", 52], ["Type", 12], ["Quantity", 12, "r"], ["Rate", 11, "r"], ["£", 13, "r"]], rows,
-      stats:[["Budgeted", gbp2(cost)], ["Received", gbp2(got)], ["Difference", "<span class='" + (got >= cost ? "over" : "short") + "'>" + gapText(cost, got) + "</span>"], ["Other income " + year + " so far", gbp2(otherIncome)]],
-      note:"Received = sponsorship money linked to each budget, plus service donations on closed Rota Reports (yearly budget). Other income (the rest of the Rota Reports and hundi) is shown for reference and is not counted against the budgets." })) showToast("Allow pop-ups to print","error");
-  };
-  // Copy this year's budgets to the next year, rates up by `pct` %
-  const [copyOpen, setCopyOpen] = useState(false);
+  const order = (a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1);
+  const sorted = budgets.slice().sort(order);
+  // default: the first budget from this year on (this year has none → next year's), else the latest
+  const pickDefault = () => (sorted.find(b => b.year >= thisYear) || sorted[sorted.length - 1] || {}).id || "";
+  const [selId, setSelId] = useState(pickDefault);
+  const b = budgets.find(x => x.id === selId) || budgets.find(x => x.id === pickDefault()) || null;
+  const [draft, setDraft] = useState(null);           // lines being changed, until Save
   const [per, setPer] = useState("year");
-  const perDiv = (BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0])[2];
-  const perName = (BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0])[1].toLowerCase();
-  const [pct, setPct] = useState("1");
-  const sameName = (a, b) => a.replace(/\b\d{4}\b/g, "").trim().toLowerCase() === b.replace(/\b\d{4}\b/g, "").trim().toLowerCase();
-  const toCopy = list.filter(b => !budgets.some(x => x.year === year + 1 && x.kind === b.kind && (b.kind === "yearly" || sameName(x.name, b.name))));
-  const copyYear = () => {
-    const k = 1 + (parseFloat(pct) || 0) / 100;
-    if (!(k > 0)) return showToast("Enter a valid percentage", "error");
-    const made = toCopy.map(b => ({ ...b, id: uid(), year: year + 1,
-      name: b.name.replace(new RegExp("\\b" + year + "\\b", "g"), String(year + 1)),
-      ...(b.date ? { date: (parseInt(b.date.slice(0, 4)) + 1) + b.date.slice(4) } : {}), specialKey: "",
-      notes: ((b.notes ? b.notes + " · " : "") + "Copied from " + year + (parseFloat(pct) ? ", rates +" + pct + "%" : "")).trim(),
-      lines: (b.lines || []).map(l => ({ ...l, id: uid(), rate: (Math.round((parseFloat(l.rate) || 0) * k * 100) / 100).toFixed(2) })) }));
-    upBudgets([...budgets, ...made]);
-    setCopyOpen(false); setYear(year + 1); setOpen(null);
-    showToast(made.length + " budget" + (made.length === 1 ? "" : "s") + " copied to " + (year + 1) + (parseFloat(pct) ? " with rates +" + pct + "%" : ""));
-  };
-  const bar = (c, g) => <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (g >= c ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (c > 0 ? Math.min(100, g / c * 100) : 100) + "%" }}/></div>;
+  const [adding, setAdding] = useState(null);         // { itemId, qty, unit, rate }
+  const [openLine, setOpenLine] = useState(null);
+  const [hdr, setHdr] = useState(null);               // new / rename budget
+  const [delAsk, setDelAsk] = useState(false);
+  const items = sponsorships.filter(a => !a.serviceId).slice().sort((x, y) => x.name.localeCompare(y.name));
+  const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas, standingOrders, { specials, hundi, config });
+  const lines = draft || (b ? b.lines || [] : []);
+  const fd = b ? funding[b.id] || { total: 0, lines: {}, rows: [] } : { total: 0, lines: {}, rows: [] };
+  const P = BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0], div = b && b.kind === "yearly" ? P[2] : 1;
+  const money = n => { const v = n / div; return Math.abs(v) < 100 && Math.round(v * 100) % 100 ? "£" + v.toFixed(2) : gbp0(v); };
+  const pc = (x, of) => of > 0 ? Math.round(x * 100 / of) + "%" : "—";
+  const cost = lines.reduce((t, l) => t + lineCost(l), 0), got = fd.total, left = cost - got;
+  const metOf = l => (fd.lines || {})[l.id] || 0;
+  const loose = Math.max(0, got - lines.reduce((t, l) => t + metOf(l), 0));
+  const setL = (id, k, v) => setDraft(lines.map(l => l.id === id ? { ...l, [k]: v } : l));
+  const ic = "w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
+  const lbl = "block text-[11px] font-semibold text-slate-500";
+  const choose = id => { if (draft) return showToast("Save or discard the changes first", "error"); setSelId(id); setOpenLine(null); setAdding(null); setDelAsk(false); };
+
+  const addItem = () => { const it = items.find(x => x.id === adding.itemId);
+    if (!it) return showToast("Choose the item", "error");
+    if (!(parseFloat(adding.qty) > 0) || !(parseFloat(adding.rate) >= 0) || adding.rate === "") return showToast("Enter how many and the cost", "error");
+    setDraft([...lines, { id: uid(), itemId: it.id, label: it.name, cat: it.cat || "Pooja items", qty: adding.qty, unit: adding.unit, rate: (parseFloat(adding.rate) || 0).toFixed(2) }]);
+    setAdding(null); };
+  const saveLines = () => { upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: draft } : x)); setDraft(null); setOpenLine(null); showToast("Budget saved"); };
+  const saveHdr = () => { const yr = parseInt(hdr.year), name = (hdr.name || "").trim();
+    if (!(yr > 2000)) return showToast("Enter the year", "error");
+    if (!name) return showToast(hdr.kind === "yearly" ? "Enter a name" : "Choose or type the occasion", "error");
+    if (hdr.kind === "yearly" && budgets.some(x => x.kind === "yearly" && x.year === yr && x.id !== hdr.id)) return showToast("There's already a yearly budget for " + yr, "error");
+    const rec = { ...hdr, year: yr, name };
+    if (hdr.id) upBudgets(budgets.map(x => x.id === hdr.id ? { ...x, ...rec } : x));
+    else { const id = uid(); upBudgets([...budgets, { ...rec, id, lines: [], notes: "" }]); setSelId(id); }
+    setHdr(null); showToast(hdr.id ? "Budget updated" : "Budget created — now add its items"); };
+  const remove = () => {
+    upBudgets(budgets.filter(x => x.id !== b.id));
+    if (sponsorships.some(a => (a.donations || []).some(d => (d.budgetLinks || []).some(l => l.budgetId === b.id))))
+      upSponsorships(sponsorships.map(a => ({ ...a, donations: (a.donations || []).map(d => d.budgetLinks ? { ...d, budgetLinks: d.budgetLinks.filter(l => l.budgetId !== b.id) } : d) })));
+    setDelAsk(false); setSelId(""); showToast("Budget removed"); };
+  const pdf = () => {
+    const rows = lines.map(l => { const k = lineKind(l), m = metOf(l);
+      return { cells: [escHtml(lineName(l)) + "<br><small>" + (parseFloat(l.qty) || 0) + " " + unitOf(k, l.qty) + " × " + gbpRate(parseFloat(l.rate) || 0) + "</small>", money(lineCost(l)), money(m), money(Math.max(0, lineCost(l) - m)), pc(m, lineCost(l))] }; });
+    if (loose > 0) rows.push({ cls: "sub", cells: ["Other money (not tied to an item)", "", money(loose), "", ""] });
+    rows.push({ cls: "tot", cells: ["Total", money(cost), money(got), money(Math.max(0, left)), pc(got, cost)] });
+    if (!printTableReport({ title: budgetLabel(b) + (div > 1 ? " — per " + P[1].toLowerCase() : ""), config, fileTitle: "Budget " + budgetLabel(b),
+      head: [["Item", 40], ["Budget", 15, "r"], ["Met", 15, "r"], ["Left", 15, "r"], ["%", 10, "r"]], rows,
+      stats: [["Total budget", money(cost)], ["Received", money(got) + " (" + pc(got, cost) + ")"], [left > 0 ? "Still needed" : "Over", money(Math.abs(left)) + " (" + pc(Math.abs(left), cost) + ")"]] })) showToast("Allow pop-ups to print", "error"); };
+  const occasions = hdr ? specials.filter(sp => new Date(sp.date).getFullYear() === parseInt(hdr.year)).sort((x, y) => new Date(x.date) - new Date(y.date)) : [];
+  const nextFree = budgets.some(x => x.kind === "yearly" && x.year === thisYear) ? thisYear + 1 : thisYear;
+  const tile = (t, v, sub, c) => <div className={"rounded-xl p-2.5 " + (c || "bg-slate-50")}><div className="text-[11px] text-slate-500">{t}</div><div className="text-base sm:text-lg font-black text-slate-800 leading-tight">{v}</div>{sub && <div className="text-[11px] font-bold text-slate-500">{sub}</div>}</div>;
 
   return (
-    <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 space-y-3">
+    <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm p-4 space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex-1 min-w-[12rem]">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📒 Budgets</h3>
-          <p className="text-xs text-slate-400 mt-0.5">A yearly budget for the temple and one for each festival. Sponsorships can count towards a budget or one of its lines; service donations on closed Rota Reports count towards the yearly budget (line set per service in Services).</p>
-        </div>
-        <select value={year} onChange={e=>{ setYear(parseInt(e.target.value)); setOpen(null); }} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
-        {list.length > 0 && <button onClick={pdf} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-2 rounded-xl font-bold">🖨 PDF</button>}
-        {toCopy.length > 0 && !form && <button onClick={()=>setCopyOpen(!copyOpen)} className="text-xs bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 px-3 py-2 rounded-xl font-bold">⧉ Copy to {year + 1}</button>}
-        {!form && <button onClick={()=>setForm({ kind: list.some(b => b.kind === "yearly") ? "occasion" : "yearly", year, name: list.some(b => b.kind === "yearly") ? "" : "Temple running costs", lines:[], notes:"" })}
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📒 Budgets</h3>
+        <span className="flex-1"/>
+        {!hdr && <button onClick={()=>{ if (draft) return showToast("Save or discard the changes first", "error"); setHdr({ kind: budgets.some(x => x.kind === "yearly" && x.year === nextFree) ? "occasion" : "yearly", year: nextFree, name: budgets.some(x => x.kind === "yearly" && x.year === nextFree) ? "" : "Temple running costs", date: "", specialKey: "" }); }}
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ New budget</button>}
       </div>
-      {copyOpen && toCopy.length > 0 && (
-        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2 text-sm">
-          <div className="font-semibold text-indigo-800">Copy {year} budgets to {year + 1}</div>
-          <div className="text-xs text-slate-600">{toCopy.map(b => budgetLabel(b)).join(" · ")}</div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <label className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">Increase rates by
-              <input type="number" step="0.1" value={pct} onChange={e=>setPct(e.target.value)} className="w-20 border border-slate-200 rounded-lg px-2 py-1 text-sm bg-white"/> %</label>
-            <span className="text-xs text-slate-500">{year} {gbp2(toCopy.reduce((t, b) => t + budgetCost(b), 0))} → {year + 1} {gbp2(toCopy.reduce((t, b) => t + (b.lines || []).reduce((x, l) => x + (parseFloat(l.qty) || 0) * Math.round((parseFloat(l.rate) || 0) * (1 + (parseFloat(pct) || 0) / 100) * 100) / 100, 0), 0))}</span>
-          </div>
-          <p className="text-[11px] text-slate-500">Quantities stay the same; each rate goes up and is rounded to the penny. Festival budgets move to the same date in {year + 1} — check the dates, as festivals move. Budgets {year + 1} already has aren't copied again.</p>
-          <div className="flex gap-2">
-            <button onClick={copyYear} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold">Copy {toCopy.length} budget{toCopy.length === 1 ? "" : "s"}</button>
-            <button onClick={()=>setCopyOpen(false)} className="text-xs text-slate-500 px-2">Cancel</button>
-          </div>
-        </div>)}
-      {form && <BudgetForm key={form.id || "new"} initial={form} budgets={budgets} specials={specials} items={sponsorships.filter(a => !a.serviceId).slice().sort((a, b) => a.name.localeCompare(b.name))} onSave={save} onCancel={()=>setForm(null)} showToast={showToast}/>}
 
-      {list.length === 0 ? <p className="text-sm text-slate-400">No budgets for {year} yet.</p> : (<>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">Budgeted {year}</div><div className="text-lg font-black text-slate-800">{gbp2(cost)}</div></div>
-          <div className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">Received</div><div className="text-lg font-black text-indigo-700">{gbp2(got)}</div></div>
-          <div className={"rounded-xl p-3 " + (got >= cost ? "bg-emerald-50" : "bg-red-50")}><div className="text-xs text-slate-500">Difference</div><div className={"text-lg font-black " + (got >= cost ? "text-emerald-700" : "text-red-700")}>{gapText(cost, got)}</div></div>
-          <div className="bg-slate-50 rounded-xl p-3" title="Closed Rota Reports and hundi counts — not counted against the budgets"><div className="text-xs text-slate-500">Other income so far</div><div className="text-lg font-black text-slate-600">{gbp2(otherIncome)}</div></div>
+      {hdr && (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 grid grid-cols-2 gap-2">
+          <label className={lbl}>Budget for<select value={hdr.kind} onChange={e=>setHdr({ ...hdr, kind: e.target.value, name: e.target.value === "yearly" ? "Temple running costs" : "", specialKey: "", date: "" })} className={ic}>
+            <option value="yearly">The whole year</option><option value="occasion">A special occasion</option></select></label>
+          <label className={lbl}>Year<input type="number" value={hdr.year} onChange={e=>setHdr({ ...hdr, year: e.target.value })} className={ic}/></label>
+          {hdr.kind === "occasion" && occasions.length > 0 && <label className={lbl + " col-span-2"}>Occasion
+            <select value={hdr.specialKey || ""} onChange={e=>{ const sp = specials.find(x => x.key === e.target.value);
+                setHdr(sp ? { ...hdr, specialKey: sp.key, name: sp.label || sp.tag || "", date: new Date(sp.date).toISOString().slice(0, 10) } : { ...hdr, specialKey: "" }); }} className={ic}>
+              <option value="">Type a name instead…</option>
+              {occasions.map(sp => <option key={sp.key} value={sp.key}>{sp.label || sp.tag} — {new Date(sp.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</option>)}</select></label>}
+          <label className={lbl + (hdr.kind === "occasion" ? "" : " col-span-2")}>Name<input value={hdr.name} onChange={e=>setHdr({ ...hdr, name: e.target.value })} placeholder={hdr.kind === "yearly" ? "Temple running costs" : "e.g. Diwali"} className={ic}/></label>
+          {hdr.kind === "occasion" && <label className={lbl}>Date<input type="date" value={hdr.date || ""} onChange={e=>setHdr({ ...hdr, date: e.target.value })} className={ic}/></label>}
+          <div className="col-span-2 flex gap-2"><button onClick={saveHdr} className="flex-1 bg-indigo-600 text-white rounded-lg py-2 text-sm font-bold">{hdr.id ? "Save" : "Create budget"}</button>
+            <button onClick={()=>setHdr(null)} className="flex-1 bg-white border border-slate-200 text-slate-600 rounded-lg py-2 text-sm">Cancel</button></div>
+        </div>)}
+
+      {!b ? <p className="text-sm text-slate-400 py-4 text-center">No budgets yet — tap <b>+ New budget</b>.</p> : (<>
+        <select value={b.id} onChange={e=>choose(e.target.value)} className="w-full border-2 border-indigo-200 rounded-xl px-3 py-2.5 text-base font-bold text-slate-800 bg-white">
+          {sorted.map(x => <option key={x.id} value={x.id}>{x.year} — {x.name}{x.kind === "yearly" ? "" : " ★" + (x.date ? " " + shortDay(x.date) : "")}</option>)}
+        </select>
+
+        <div className="grid grid-cols-3 gap-2">
+          {tile("Total budget", money(cost), div > 1 ? "per " + P[1].toLowerCase() : "100%")}
+          {tile("Received", money(got), pc(got, cost), "bg-emerald-50")}
+          {tile(left > 0 ? "Difference" : left < 0 ? "Over budget" : "Fully met", money(Math.abs(left)), pc(Math.abs(left), cost), left > 0 ? "bg-red-50" : "bg-emerald-50")}
         </div>
-        {list.some(b => b.kind === "yearly") && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500">Show costs per</span>
-            <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
-              {BUDGET_PERIODS.map(([k, l]) => <button key={k} onClick={()=>setPer(k)} className={"px-2.5 py-1 rounded-md text-xs font-semibold " + (per === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{l}</button>)}
-            </div>
-            {per !== "year" && <span className="text-xs text-slate-500">Yearly budget ≈ <b className="text-indigo-700">{gbp2(list.filter(b => b.kind === "yearly").reduce((t, b) => t + budgetCost(b), 0) / perDiv)}</b> a {perName}</span>}
-          </div>)}
-        <div className="divide-y divide-slate-100">
-          {list.map(b => {
-            const c = budgetCost(b), fd = funding[b.id] || { total:0, rows:[] }, g = fd.total;
-            return (
-              <div key={b.id} className="py-3 space-y-1.5">
-                <div className="flex items-center gap-2 flex-wrap text-sm">
-                  <span className={"text-xs font-semibold px-2 py-0.5 rounded-full " + (b.kind === "yearly" ? "bg-indigo-100 text-indigo-700" : "bg-amber-100 text-amber-800")}>{b.kind === "yearly" ? "Yearly" : "★ Occasion"}</span>
-                  <span className="font-bold text-slate-800">{b.name}</span>
-                  {b.date && <span className="text-xs text-slate-400">{shortDay(b.date)}</span>}
-                  {b.kind === "yearly" && per !== "year" && <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">≈ {gbp2(c / perDiv)} a {perName}</span>}
-                  <span className="ml-auto text-xs text-slate-500">{gbp2(g)} of {gbp2(c)}</span>
-                  <span className={"text-xs font-bold " + (g >= c ? "text-emerald-700" : "text-red-600")}>{gapText(c, g)}</span>
-                </div>
-                {bar(c, g)}
-                <div className="flex gap-3 text-xs">
-                  <button onClick={()=>setOpen(open === b.id ? null : b.id)} className="text-indigo-600 font-semibold">{open === b.id ? "Hide details" : "Details"}</button>
-                  <button onClick={()=>setForm(b)} className="text-indigo-600">Edit</button>
-                  {delId === b.id
-                    ? <><button onClick={()=>remove(b)} className="bg-red-600 text-white px-2 rounded">Remove</button><button onClick={()=>setDelId(null)} className="text-slate-500">Keep</button></>
-                    : <button onClick={()=>setDelId(b.id)} className="text-red-500">Remove</button>}
-                </div>
-                {open === b.id && (
-                  <div className="grid md:grid-cols-2 gap-3 pt-1">
-                    <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Cost</th><th className="text-right">Qty × rate</th><th className="text-right">£</th>{b.kind === "yearly" && per !== "year" && <th className="text-right text-indigo-700">a {perName}</th>}<th className="text-right">Funded</th></tr></thead>
-                      <tbody>{(b.lines || []).map(l => { const k = lineKind(l);
-                        const lc = lineCost(l), lg = (fd.lines || {})[l.id] || 0;
-                        return <tr key={l.id} className="border-b border-slate-50 align-top"><td className="py-1">{lineName(l)}</td><td className="text-right whitespace-nowrap">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</td><td className="text-right font-semibold">{gbp2(lc)}</td>{b.kind === "yearly" && per !== "year" && <td className="text-right text-indigo-700 font-semibold">{gbp2(lc / perDiv)}</td>}
-                          <td className="text-right whitespace-nowrap"><div className="font-semibold">{gbp2(lg)}</div><div className={"text-[10px] " + (lg >= lc ? "text-emerald-700" : "text-red-500")}>{gapText(lc, lg)}</div></td></tr>; })}
-                        {(() => { const wh = fd.rows.filter(r => !r.lineId).reduce((t, r) => t + r.amount, 0);
-                          return wh > 0 ? <tr className="text-slate-500"><td className="py-1 italic" colSpan={b.kind === "yearly" && per !== "year" ? 4 : 3}>Towards the whole budget</td><td className="text-right font-semibold">{gbp2(wh)}</td></tr> : null; })()}</tbody></table>
-                    <table className="w-full text-xs"><thead><tr className="text-slate-500 border-b border-slate-100"><th className="text-left py-1">Received from</th><th className="text-left">For</th><th className="text-right">£</th></tr></thead>
-                      <tbody>{fd.rows.length === 0 ? <tr><td colSpan="3" className="py-1 text-slate-400">Nothing yet — link sponsorships from Temple Admin → Sponsorships; service donations on closed Rota Reports count towards the yearly budget.</td></tr>
-                        : fd.rows.map((r, i) => { const l = (b.lines || []).find(x => x.id === r.lineId);
-                          return <tr key={i} className="border-b border-slate-50 align-top"><td className="py-1">{r.donor}<div className="text-[10px] text-slate-400">{r.source}{r.source === "Rota Report" && r.first ? " · " + shortDay(r.first) : ""}</div></td>
-                            <td>{r.item}<div className="text-[10px] text-indigo-600">→ {l ? lineName(l) : "Whole budget"}</div></td><td className="text-right font-semibold">{gbp2(r.amount)}</td></tr>; })}</tbody></table>
-                    {b.notes && <p className="text-xs text-slate-500 md:col-span-2">{b.notes}</p>}
+        <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (got >= cost ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (cost > 0 ? Math.min(100, got / cost * 100) : 0) + "%" }}/></div>
+
+        {b.kind === "yearly" && <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
+          {BUDGET_PERIODS.map(([k, l]) => <button key={k} onClick={()=>setPer(k)} className={"flex-1 px-1 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold " + (per === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{{ year: "Yearly", half: "Half-yearly", quarter: "Quarterly", month: "Monthly", week: "Weekly" }[k] || l}</button>)}
+        </div>}
+
+        <table className="w-full text-xs">
+          <thead><tr className="border-b-2 border-slate-200 text-[10px] text-slate-500 uppercase tracking-wide">
+            <th className="text-left py-1.5">Item</th><th className="text-right px-1">Budget</th><th className="text-right px-1">Met</th><th className="text-right px-1">Left</th><th className="text-right pl-1">%</th></tr></thead>
+          <tbody>
+            {lines.length === 0 && <tr><td colSpan="5" className="py-4 text-center text-slate-400">No items yet — tap <b>+ Add item</b>.</td></tr>}
+            {lines.map(l => { const k = lineKind(l), c = lineCost(l), m = metOf(l), p = c > 0 ? Math.round(m * 100 / c) : 0, op = openLine === l.id;
+              return (<React.Fragment key={l.id}>
+                <tr onClick={()=>setOpenLine(op ? null : l.id)} className={"border-b border-slate-100 cursor-pointer align-top " + (op ? "bg-indigo-50" : "")}>
+                  <td className="py-1.5 pr-1"><div className="font-semibold text-slate-800 text-[13px]">{lineName(l)}</div><div className="text-[10px] text-slate-400">{(parseFloat(l.qty) || 0)} {unitOf(k, l.qty)} × {gbpRate(parseFloat(l.rate) || 0)}</div></td>
+                  <td className="text-right px-1 py-1.5 font-semibold whitespace-nowrap">{money(c)}</td>
+                  <td className="text-right px-1 py-1.5 text-emerald-700 whitespace-nowrap">{money(m)}</td>
+                  <td className={"text-right px-1 py-1.5 whitespace-nowrap " + (c - m > 0 ? "text-red-600" : "text-emerald-700")}>{money(Math.max(0, c - m))}</td>
+                  <td className="text-right pl-1 py-1.5"><span className={"font-bold " + (p >= 100 ? "text-emerald-700" : p >= 50 ? "text-amber-600" : "text-red-600")}>{c > 0 ? p + "%" : "—"}</span></td>
+                </tr>
+                {op && <tr className="bg-indigo-50 border-b border-indigo-100"><td colSpan="5" className="p-2">
+                  <div className="grid grid-cols-3 gap-2 items-end">
+                    <label className={lbl}>How many<input type="number" min="0" value={l.qty} onChange={e=>setL(l.id, "qty", e.target.value)} className={ic}/></label>
+                    <label className={lbl}>Per<select value={k.unit} onChange={e=>setL(l.id, "unit", e.target.value)} className={ic}>{LINE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
+                    <label className={lbl}>{k.rate}<input type="number" min="0" step="0.01" value={l.rate} onChange={e=>setL(l.id, "rate", e.target.value)} className={ic}/></label>
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  <div className="flex items-center gap-3 pt-2 text-xs"><span className="font-bold text-slate-700">Total {gbp0(c)}</span><span className="flex-1"/>
+                    <button onClick={()=>{ setDraft(lines.filter(x => x.id !== l.id)); setOpenLine(null); }} className="text-red-600 font-semibold">Remove item</button>
+                    <button onClick={()=>setOpenLine(null)} className="text-indigo-600 font-semibold">Done</button></div>
+                </td></tr>}
+              </React.Fragment>); })}
+            {loose > 0 && <tr className="border-b border-slate-100 text-slate-500"><td className="py-1.5 italic">Other money (not tied to an item)</td><td/><td className="text-right px-1 text-emerald-700">{money(loose)}</td><td/><td/></tr>}
+          </tbody>
+          {lines.length > 0 && <tfoot><tr className="border-t-2 border-slate-200 font-black text-slate-800">
+            <td className="py-1.5">Total</td><td className="text-right px-1 whitespace-nowrap">{money(cost)}</td><td className="text-right px-1 text-emerald-700 whitespace-nowrap">{money(got)}</td>
+            <td className="text-right px-1 text-red-600 whitespace-nowrap">{money(Math.max(0, left))}</td><td className="text-right pl-1">{pc(got, cost)}</td></tr></tfoot>}
+        </table>
+
+        {adding ? (() => { const it = items.find(x => x.id === adding.itemId), k = lineKind({ cat: it ? it.cat || "Pooja items" : "Pooja items", unit: adding.unit });
+          return (
+          <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+            <label className={lbl}>Sponsorable item<select value={adding.itemId} onChange={e=>{ const x = items.find(y => y.id === e.target.value); setAdding({ ...adding, itemId: e.target.value, unit: x ? lineKind({ cat: x.cat || "Pooja items" }).unit : adding.unit }); }} className={ic}>
+              <option value="">Choose…</option>
+              {items.map(x => <option key={x.id} value={x.id} disabled={lines.some(l => l.itemId === x.id)}>{x.name}{lines.some(l => l.itemId === x.id) ? " (in this budget)" : ""}</option>)}</select></label>
+            <div className="grid grid-cols-3 gap-2">
+              <label className={lbl}>How many<input type="number" min="0" value={adding.qty} onChange={e=>setAdding({ ...adding, qty: e.target.value })} className={ic}/></label>
+              <label className={lbl}>Per<select value={adding.unit} onChange={e=>setAdding({ ...adding, unit: e.target.value })} className={ic}>{LINE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
+              <label className={lbl}>{k.rate}<input type="number" min="0" step="0.01" value={adding.rate} onChange={e=>setAdding({ ...adding, rate: e.target.value })} className={ic}/></label>
+            </div>
+            <div className="flex items-center gap-2"><span className="text-sm font-black text-slate-800 flex-1">Total {gbp0((parseFloat(adding.qty) || 0) * (parseFloat(adding.rate) || 0))}</span>
+              <button onClick={addItem} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-bold">Add</button>
+              <button onClick={()=>setAdding(null)} className="text-xs text-slate-500 px-2">Cancel</button></div>
+            {!items.length && <p className="text-[11px] text-amber-700">No sponsorable items yet — add them in Temple Admin → Sponsorships → Items that can be sponsored.</p>}
+          </div>); })()
+          : <button onClick={()=>{ setAdding({ itemId: "", qty: b.kind === "yearly" ? "52" : "1", unit: b.kind === "yearly" ? "weeks" : "items", rate: "" }); setOpenLine(null); }}
+              className="w-full border-2 border-dashed border-indigo-300 text-indigo-700 rounded-xl py-2.5 text-sm font-bold hover:bg-indigo-50">+ Add item</button>}
+
+        {draft && <div className="sticky bottom-2 flex gap-2 bg-white/95 border border-amber-300 rounded-xl p-2 shadow-lg">
+          <span className="text-xs text-amber-800 font-semibold self-center flex-1">Changes not saved yet</span>
+          <button onClick={saveLines} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold">Save budget</button>
+          <button onClick={()=>{ setDraft(null); setOpenLine(null); }} className="text-xs text-slate-500 px-2">Discard</button></div>}
+
+        {!draft && !hdr && <div className="flex gap-3 text-xs pt-1 flex-wrap">
+          <button onClick={pdf} className="text-slate-600 font-semibold">🖨 PDF</button>
+          <button onClick={()=>setHdr({ id: b.id, kind: b.kind, year: b.year, name: b.name, date: b.date || "", specialKey: b.specialKey || "" })} className="text-indigo-600 font-semibold">✏️ Rename</button>
+          <span className="flex-1"/>
+          {delAsk ? <><span className="text-slate-600">Delete {budgetLabel(b)}?</span><button onClick={remove} className="bg-red-600 text-white px-2 py-0.5 rounded font-bold">Delete</button><button onClick={()=>setDelAsk(false)} className="text-slate-500">Keep</button></>
+            : <button onClick={()=>setDelAsk(true)} className="text-red-500">Delete budget</button>}
+        </div>}
       </>)}
     </div>
   );
