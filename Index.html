@@ -5937,16 +5937,20 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   };
   const curArea = (f.itemKey || "").startsWith("a:") ? items.find(a => a.id === f.itemKey.slice(2)) : null;
   // only items added under "Items that can be sponsored" (not services); the current one when editing
-  const choices = items.filter(a => !a.serviceId || (initial.itemKey === "a:" + a.id)).sort(byName);
+
   const already = curArea ? (curArea.donations || []).filter(d => d.id !== f.id) : [];
   // the item's budget line for the year of this sponsorship
   const bYear = dates.length ? parseInt(dates[0].slice(0, 4)) : new Date().getFullYear();
   const iWords = curArea ? curArea.name.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3) : [];
   // the budget line tied to this item (or named after it): the dates' year, else this year then next
   const nowY = new Date().getFullYear();
+  // only the items in the budgets of the sponsorship's year (this and next year before dates are chosen)
+  const bYears = dates.length ? [bYear] : [nowY, nowY + 1];
+  const inBudgets = budgets.filter(b => bYears.includes(b.year)).flatMap(b => (b.lines || []).map(l => lineItemOf(items, l))).filter(Boolean);
+  const choices = items.filter(a => !a.serviceId && inBudgets.some(x => x.id === a.id) || initial.itemKey === "a:" + a.id).sort(byName);
   const bLine = curArea ? (dates.length ? [bYear] : [nowY, nowY + 1]).map(y => {
       const c = budgets.filter(b => b.year === y).sort((a, b) => (a.kind === "yearly" ? -1 : 1) - (b.kind === "yearly" ? -1 : 1)).flatMap(b => (b.lines || []).map(l => ({ b, l })));
-      return c.find(({ l }) => l.itemId === curArea.id) || (iWords.length ? c.find(({ l }) => !l.itemId && iWords.every(w => ((l.label || "") + " " + l.cat).toLowerCase().includes(w))) : null);
+      return c.find(({ l }) => { const it = lineItemOf(items, l); return it && it.id === curArea.id; }) || null;
     }).find(Boolean) || null : null;
   const firstOf = d => ((d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort())[0] || d.startDate || "";
   // Budget item: "budgetId|lineId", or "none"; until chosen, the line named after the item
@@ -5971,9 +5975,9 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
           <option value="">Choose an item…</option>
           {choices.slice().sort((x, y) => x.name.localeCompare(y.name)).map(a => <option key={a.id} value={"a:"+a.id}>{a.name}</option>)}
         </select>
-        {choices.length === 0 && <span className="text-[11px] font-normal text-amber-700">Add items first under “Items that can be sponsored” below</span>}</label>
+        {choices.length === 0 && <span className="text-[11px] font-normal text-amber-700">No items in the {bYears.join(" or ")} budget yet — add them in Finance → Budgets</span>}</label>
       <label className={lbl}>Amount paid £ *<input type="number" min="0" step="0.01" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})} placeholder="e.g. 51.00" className={ic}/></label>
-      {curArea && !selB && <div className="sm:col-span-2 text-[11px] text-slate-500">{curArea.name} isn't in the {dates.length ? bYear : nowY + " or " + (nowY + 1)} budget — tie a budget line to it in Finance → Budgets to see budgeted and achieved.</div>}
+      {curArea && !selB && <div className="sm:col-span-2 text-[11px] text-amber-700">{curArea.name} isn't in the {bYears.join(" or ")} budget — add it in Finance → Budgets.</div>}
       <label className={lbl}>How often
         <select value={f.frequency} onChange={e=>setF({...f,frequency:e.target.value})} className={ic}>
           {FREQ_OPTIONS.map(x => <option key={x} value={x}>{x.charAt(0).toUpperCase()+x.slice(1)}</option>)}
@@ -7201,16 +7205,18 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
     if (!(parseFloat(adding.qty) > 0) || !(parseFloat(adding.rate) >= 0) || adding.rate === "") return showToast("Enter how many and the cost", "error");
     setDraft([...lines, { id: uid(), itemId: it.id, label: it.name, cat: it.cat || "Pooja items", qty: adding.qty, unit: adding.unit, rate: (parseFloat(adding.rate) || 0).toFixed(2) }]);
     setAdding(null); };
-  // items whose budget line here has a fuller name: offer to rename the item to it
-  const renames = draft ? [] : lines.map(l => ({ l, it: lineItemOf(items, l) }))
-    .filter(({ l, it }) => it && (l.label || "").trim() && it.name.trim().toLowerCase() !== l.label.trim().toLowerCase()
-      && !items.some(x => x.id !== it.id && x.name.trim().toLowerCase() === l.label.trim().toLowerCase()))
-    .filter((r, i, a) => a.findIndex(z => z.it.id === r.it.id) === i);
-  const [renOpen, setRenOpen] = useState(false);
-  const doRenames = () => { const to = {}; renames.forEach(({ l, it }) => { to[it.id] = l.label.trim(); });
-    upSponsorships(sponsorships.map(a => to[a.id] ? { ...a, name: to[a.id] } : a));
-    upBudgets(budgets.map(x => x.id === b.id ? { ...x, lines: (x.lines || []).map(l => { const r = renames.find(z => z.l.id === l.id); return r ? { ...l, itemId: r.it.id } : l; }) } : x));
-    setRenOpen(false); showToast(renames.length + " item" + (renames.length === 1 ? "" : "s") + " renamed"); };
+  // lines not tied to a sponsorable item yet: one tap makes each an item (an item of the same name is tied, else created)
+  const untied = draft ? [] : lines.filter(l => !l.itemId && (l.label || "").trim());
+  const [tieOpen, setTieOpen] = useState(false);
+  const tieAll = () => { let sp = sponsorships.slice(); const tie = {};
+    untied.forEach(l => { const nm = l.label.trim(), it = lineItemOf(sp, l), same = sp.find(x => !x.serviceId && x.name.trim().toLowerCase() === nm.toLowerCase());
+      if (same) tie[l.id] = same.id;
+      else if (it && !Object.values(tie).includes(it.id)) { sp = sp.map(x => x.id === it.id ? { ...x, name: nm } : x); tie[l.id] = it.id; }
+      else { const id = uid(); sp.push({ id, name: nm, cat: l.cat && l.cat !== "Other" ? l.cat : "Pooja items", notes: "", donations: [] }); tie[l.id] = id; } });
+    let bg = budgets.map(x => x.id === b.id ? { ...x, lines: (x.lines || []).map(l => tie[l.id] ? { ...l, itemId: tie[l.id], label: l.label.trim() } : l) } : x);
+    // a renamed item's lines in other budgets follow
+    Object.values(tie).forEach(id => { const it = sp.find(x => x.id === id); bg = renameItemAll(sp, bg, id, it.name).bg; });
+    upSponsorships(sp); upBudgets(bg); setTieOpen(false); showToast(untied.length + " line" + (untied.length === 1 ? " is" : "s are") + " now sponsorable item" + (untied.length === 1 ? "" : "s")); };
   const saveLines = () => {
     // a renamed line renames its item (and that item's lines in other budgets)
     const old = b.lines || [], tied = draft.map(l => { const o = old.find(x => x.id === l.id), it = lineItemOf(items, o || l) || lineItemOf(items, l); return { l: it && !l.itemId ? { ...l, itemId: it.id } : l, it }; });
@@ -7283,11 +7289,11 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
         </div>
         <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (got >= cost ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (cost > 0 ? Math.min(100, got / cost * 100) : 0) + "%" }}/></div>
 
-        {renames.length > 0 && <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-xs space-y-1.5">
-          <div className="flex items-center gap-2"><span className="flex-1 text-amber-900"><b>{renames.length}</b> sponsorable item{renames.length === 1 ? " has" : "s have"} a shorter name than in this budget.</span>
-            <button onClick={()=>setRenOpen(!renOpen)} className="text-amber-800 font-bold">{renOpen ? "Hide" : "See"}</button></div>
-          {renOpen && <><div className="space-y-0.5">{renames.map(({ l, it }) => <div key={l.id} className="text-slate-700">{it.name} <span className="text-slate-400">→</span> <b>{l.label}</b></div>)}</div>
-            <button onClick={doRenames} className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-lg py-2 font-bold">Use the budget's names for these items</button></>}
+        {untied.length > 0 && <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-xs space-y-1.5">
+          <div className="flex items-center gap-2"><span className="flex-1 text-amber-900"><b>{untied.length}</b> line{untied.length === 1 ? " isn't a sponsorable item" : "s aren't sponsorable items"} yet, so {untied.length === 1 ? "it" : "they"} can't be chosen in Sponsorships.</span>
+            <button onClick={()=>setTieOpen(!tieOpen)} className="text-amber-800 font-bold">{tieOpen ? "Hide" : "See"}</button></div>
+          {tieOpen && <><div className="space-y-0.5">{untied.map(l => { const it = lineItemOf(items, l); return <div key={l.id} className="text-slate-700"><b>{l.label}</b> <span className="text-slate-400">{it ? "— ties to " + it.name + (it.name !== l.label.trim() ? " (renamed to this)" : "") : "— new item"}</span></div>; })}</div>
+            <button onClick={tieAll} className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-lg py-2 font-bold">Make {untied.length === 1 ? "it a sponsorable item" : "them sponsorable items"}</button></>}
         </div>}
         {b.kind === "yearly" && <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
           {BUDGET_PERIODS.map(([k, l]) => <button key={k} onClick={()=>setPer(k)} className={"flex-1 px-1 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold " + (per === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{{ year: "Yearly", half: "Half-yearly", quarter: "Quarterly", month: "Monthly", week: "Weekly" }[k] || l}</button>)}
@@ -7551,8 +7557,8 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
       {/* Month filter */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
         <div>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">💷 Rota Report income</h3>
-          <p className="text-xs text-slate-400 mt-0.5">From closed Rota Reports and hundi counts. Pick a month to see only that month in everything below.</p>
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">💷 Rota Report income &amp; expenses</h3>
+          <p className="text-xs text-slate-400 mt-0.5">From closed Rota Reports and hundi counts. Pick a month to see only that month here and in the tables below.</p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <span className="text-xs font-semibold text-slate-500 mr-1">Show month:</span>
@@ -7567,13 +7573,9 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
             </button>
           );})}
         </div>
-      </div>
-
-      {hundiPanel}
-      <GiftAidPanel sheets={sorted} bookings={(generalOffers||[]).filter(function(o){ return isBooking(o) && (filterMonth==="all" || (o.date||"").slice(0,7)===filterMonth); })}/>
 
       {/* KPI summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
         <div className="bg-emerald-600 text-white rounded-2xl p-4">
           <div className="text-xs font-semibold text-emerald-100 mb-1">💰 Total Income</div>
           <div className="text-2xl font-black">{fmt(totalIncome)}</div>
@@ -7593,6 +7595,7 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
           <div className="flex justify-between text-xs"><span className="text-slate-500">📖 Donations</span><span className="font-bold">{fmt(totalDonations)}</span></div>
           <div className="flex justify-between text-xs"><span className="text-slate-500">🪣 Hundi</span><span className="font-bold">{fmt(totalHundi)}</span></div>
         </div>
+      </div>
       </div>
 
       {/* Payment method breakdown */}
@@ -7726,6 +7729,9 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
           </table>
         </div>
       </div>
+      {hundiPanel}
+      <GiftAidPanel sheets={sorted} bookings={(generalOffers||[]).filter(function(o){ return isBooking(o) && (filterMonth==="all" || (o.date||"").slice(0,7)===filterMonth); })}/>
+
     </div>
   );
 }
