@@ -6144,13 +6144,14 @@ function memberSync(donors, members) {
   const ok = (members || []).filter(m => (m.name || "").trim() && m.approved !== false && m.approved !== "rejected")
     .filter((m, i, a) => a.findIndex(x => donorKeyOf(x.name) === donorKeyOf(m.name)) === i);   // one per name
   let list = [], renames = [], claimed = new Set(), added = 0, merged = 0, touched = 0;
+  const addedNames = [], merges = [], filled = [];
   // donors already saved under the same name (or one's earlier spelling) become one
   (donors || []).forEach(d => { const same = list.find(x => [x.name].concat(x.aka || []).some(n => [d.name].concat(d.aka || []).some(m => donorKeyOf(m) === donorKeyOf(n))));
     if (!same) return list.push(d);
     const rec = { ...same }; Object.keys(d).forEach(k => { const v = rec[k]; if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) rec[k] = d[k]; });
     rec.aka = [...new Set((same.aka || []).concat(d.aka || [], d.name !== same.name ? [d.name] : []))].filter(n => donorKeyOf(n) !== donorKeyOf(same.name)); if (!rec.aka.length) delete rec.aka;
     if (d.name !== same.name && donorKeyOf(d.name) !== donorKeyOf(same.name)) renames.push({ from: d.name, to: same.name });
-    list = list.map(x => x === same ? rec : x); merged++; touched++; });
+    list = list.map(x => x === same ? rec : x); merged++; touched++; merges.push({ from: d.name, to: same.name }); });
   const byName = (d, n) => [d.name].concat(d.aka || []).some(x => donorKeyOf(x) === donorKeyOf(n));
   const byContact = (d, m) => (contactKey(m.phone) && contactKey(d.contact) === contactKey(m.phone)) || (contactKey(m.email) && contactKey(d.email) === contactKey(m.email));
   const hits = {};
@@ -6159,7 +6160,7 @@ function memberSync(donors, members) {
   ok.forEach(m => { if (!hits[m.id].length) { hits[m.id] = list.filter(d => !claimed.has(d) && byContact(d, m)); hits[m.id].forEach(d => claimed.add(d)); } });
   ok.forEach(m => { const name = m.name.trim(), hit = hits[m.id];
     if (!hit.length && list.some(d => donorKeyOf(d.name) === donorKeyOf(name))) return;   // two members of the same name: one donor
-    if (!hit.length) { list.push({ id: uid(), name, ...(full(m) ? { aka: [full(m)] } : {}), ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; return; }
+    if (!hit.length) { list.push({ id: uid(), name, ...(full(m) ? { aka: [full(m)] } : {}), ...(m.phone ? { contact: m.phone.trim() } : {}), ...(m.email ? { email: m.email.trim() } : {}) }); added++; addedNames.push(name); return; }
     const [keep, ...rest] = hit;
     if (!rest.length && keep.name === name && (keep.contact || !m.phone) && (keep.email || !m.email) && (!full(m) || byName(keep, full(m)))) return;
     const rec = { ...keep }; touched++;
@@ -6168,8 +6169,10 @@ function memberSync(donors, members) {
     rec.aka = [...new Set(hit.flatMap(d => [d.name].concat(d.aka || [])).concat(full(m) ? [full(m)] : []))].filter(n => donorKeyOf(n) !== donorKeyOf(name));
     if (!rec.aka.length) delete rec.aka;
     rec.name = name; if (!rec.contact && m.phone) rec.contact = m.phone.trim(); if (!rec.email && m.email) rec.email = m.email.trim();
+    rest.forEach(r => merges.push({ from: r.name, to: name }));
+    if (!rest.length && keep.name === name) filled.push(name);
     list = list.filter(d => !rest.includes(d)).map(d => d === keep ? rec : d); merged += rest.length; });
-  return { donors: list.sort((a, b) => a.name.localeCompare(b.name)), renames, added, merged, changed: added + touched > 0 };
+  return { donors: list.sort((a, b) => a.name.localeCompare(b.name)), renames, added, merged, addedNames, merges, filled, changed: added + touched > 0 };
 }
 
 // Temple Admin → 🧾 Donors: a plain list with ticks for standing orders and sponsorships;
@@ -6181,6 +6184,7 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
   const [delId, setDelId] = useState(false);
   const [showLoose, setShowLoose] = useState(false);
   const [donorsOpen, setDonorsOpen] = useState(false);
+  const [syncWho, setSyncWho] = useState(false);
   const blank = { name:"", contact:"", email:"", giftAid:false, gaHouse:"", gaPostcode:"", gothram:"", nakshatram:"", family:[], notes:"" };
   const today = localDay(new Date()), nowYm = today.slice(0, 7);
   const find = donorIndex(donors);
@@ -6309,10 +6313,18 @@ function MDDonors({ donors = [], upDonors, sponsorships = [], upSponsorships, st
     <div className="space-y-3">
       {sync.changed && (
         <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 flex items-center gap-2 flex-wrap">
-          <div className="flex-1 min-w-[12rem] text-xs text-sky-900"><b>👥 Members are donors too.</b> {pendingMembers ? pendingMembers + " member" + (pendingMembers === 1 ? " isn't" : "s aren't") + " in the donor list yet. " : ""}
+          <div className="flex-1 min-w-[12rem] text-xs text-sky-900"><b>👥 Members are donors too.</b> {sync.added ? sync.added + " member" + (sync.added === 1 ? " isn't" : "s aren't") + " in the donor list yet. " : ""}
             {sync.renames.length ? sync.renames.length + " donor" + (sync.renames.length === 1 ? "" : "s") + " will take their member name (" + sync.renames.slice(0, 3).map(r => r.from + " → " + r.to).join(", ") + (sync.renames.length > 3 ? "…" : "") + "). " : ""}
-            {sync.merged ? sync.merged + " duplicate" + (sync.merged === 1 ? "" : "s") + " will be merged. " : ""}No one is added twice.</div>
+            {sync.merged ? sync.merged + " duplicate" + (sync.merged === 1 ? "" : "s") + " will be merged. " : ""}{sync.filled.length ? sync.filled.length + " donor" + (sync.filled.length === 1 ? " gets" : "s get") + " details from their member record. " : ""}No one is added twice.</div>
+          <button onClick={() => setSyncWho(!syncWho)} className="text-xs font-bold text-sky-700 px-2 py-2">{syncWho ? "Hide ▲" : "See who ▼"}</button>
           <button onClick={applySync} className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-2 rounded-xl text-xs font-bold">Add members</button>
+          {syncWho && (
+            <div className="w-full bg-white border border-sky-100 rounded-xl p-2.5 text-xs text-slate-700 space-y-1.5">
+              {sync.addedNames.length > 0 && <div><b className="text-sky-800">➕ Added to the donor list:</b> {sync.addedNames.join(", ")}</div>}
+              {sync.renames.length > 0 && <div><b className="text-sky-800">✏️ Take their member name:</b> {sync.renames.map(r => r.from + " → " + r.to).join(", ")}</div>}
+              {sync.merges.length > 0 && <div><b className="text-sky-800">🔗 Merged (same person):</b> {sync.merges.map(r => r.from + " into " + r.to).join(", ")}</div>}
+              {sync.filled.length > 0 && <div><b className="text-sky-800">📇 Phone, email or full name filled in from Members:</b> {sync.filled.join(", ")}</div>}
+            </div>)}
         </div>)}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 pb-3 sm:px-4 sm:pb-4">
         <div className="sticky z-20 bg-white pt-3 sm:pt-4 space-y-2" style={{ top }}>
