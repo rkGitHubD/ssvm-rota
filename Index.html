@@ -7173,9 +7173,9 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const order = (a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1);
   const sorted = budgets.slice().sort(order);
   // default: the first budget from this year on (this year has none → next year's), else the latest
-  const pickDefault = () => (sorted.find(b => b.year >= thisYear) || sorted[sorted.length - 1] || {}).id || "";
-  const [selId, setSelId] = useState(pickDefault);
-  const b = budgets.find(x => x.id === selId) || budgets.find(x => x.id === pickDefault()) || null;
+  // every budget is folded; tapping one opens it (and folds the one that was open)
+  const [selId, setSelId] = useState("");
+  const b = budgets.find(x => x.id === selId) || null;
   const [draft, setDraft] = useState(null);           // lines being changed, until Save
   const [per, setPer] = useState("year");
   const [adding, setAdding] = useState(null);         // { itemId, qty, unit, rate }
@@ -7195,7 +7195,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const setL = (id, k, v) => setDraft(lines.map(l => l.id === id ? { ...l, [k]: v } : l));
   const ic = "w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
   const lbl = "block text-[11px] font-semibold text-slate-500";
-  const choose = id => { if (draft) return showToast("Save or discard the changes first", "error"); setSelId(id); setOpenLine(null); setAdding(null); setDelAsk(false); };
+  const choose = id => { if (draft) return showToast("Save or discard the changes first", "error"); setSelId(selId === id ? "" : id); setOpenLine(null); setHdr(null); setAdding(null); setDelAsk(false); };
 
   // an item can be in a budget only once (by link or by the same name)
   const inBudget = x => lines.some(l => { const it = lineItemOf(items, l); return (it && it.id === x.id) || lineName(l).trim().toLowerCase() === x.name.trim().toLowerCase(); });
@@ -7310,10 +7310,17 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             <button onClick={()=>setHdr(null)} className="flex-1 bg-white border border-slate-200 text-slate-600 rounded-lg py-2 text-sm">Cancel</button></div>
         </div>)}
 
-      {!b ? <p className="text-sm text-slate-400 py-4 text-center">No budgets yet — tap <b>+ New budget</b>.</p> : (<>
-        <select value={b.id} onChange={e=>choose(e.target.value)} className="w-full border-2 border-indigo-200 rounded-xl px-3 py-2.5 text-base font-bold text-slate-800 bg-white">
-          {sorted.map(x => <option key={x.id} value={x.id}>{x.year} — {x.name}{x.kind === "occasion" ? " ★" + (x.date ? " " + shortDay(x.date) : "") : ""}</option>)}
-        </select>
+      {!sorted.length && <p className="text-sm text-slate-400 py-4 text-center">No budgets yet — tap <b>+ New budget</b>.</p>}
+      {sorted.map(x => { const op = !!b && b.id === x.id, xc = (x.lines || []).reduce((t, l) => t + lineCost(l), 0), xg = (funding[x.id] || {}).total || 0;
+        return (
+      <div key={x.id} className={"rounded-xl border " + (op ? "border-indigo-300 shadow-sm" : "border-slate-200")}>
+        <button onClick={()=>choose(x.id)} className={"w-full flex items-center gap-2 px-3 py-2.5 text-left rounded-xl " + (op ? "bg-indigo-50" : "hover:bg-slate-50")}>
+          <span className={"text-slate-400 text-xs transition-transform " + (op ? "rotate-90" : "")}>▶</span>
+          <span className="flex-1 min-w-0"><span className="block font-bold text-slate-800 text-sm truncate">{x.year} — {x.name}{x.kind === "occasion" ? " ★" + (x.date ? " " + shortDay(x.date) : "") : ""}</span>
+            <span className="block text-[11px] text-slate-500">{(x.lines || []).length} item{(x.lines || []).length === 1 ? "" : "s"} · Budget {gbp0(xc)} · Received {gbp0(xg)}</span></span>
+          <span className={"text-xs font-black " + (xc > 0 && xg >= xc ? "text-emerald-700" : xc > 0 && xg * 2 >= xc ? "text-amber-600" : "text-slate-500")}>{pc(xg, xc)}</span>
+        </button>
+        {op && <div className="p-3 pt-2 space-y-3 border-t border-indigo-100">
 
         <div className="grid grid-cols-3 gap-2">
           {tile("Total budget", money(cost), div > 1 ? "per " + P[1].toLowerCase() : "100%")}
@@ -7397,7 +7404,8 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           {delAsk ? <><span className="text-slate-600">Delete {budgetLabel(b)}?</span><button onClick={remove} className="bg-red-600 text-white px-2 py-0.5 rounded font-bold">Delete</button><button onClick={()=>setDelAsk(false)} className="text-slate-500">Keep</button></>
             : <button onClick={()=>setDelAsk(true)} className="text-red-500">Delete budget</button>}
         </div>}
-      </>)}
+        </div>}
+      </div>); })}
     </div>
   );
 }
