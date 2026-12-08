@@ -6114,7 +6114,12 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
   const initKey = links.length ? links[0].budgetId + "|" + (links[0].lineId || "") : "";
   const bOptions = budgets.filter(b => b.year === bYear || links.some(l => l.budgetId === b.id))
     .sort((a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1));
-  const bSel = bLine ? bLine.b.id + "|" + bLine.l.id : (initial.id && f.itemKey === initial.itemKey && initKey ? initKey : "none");
+  // every budget line holding this item (the sponsorship's years, or one it's linked to): the user picks
+  const bOpts = curArea ? budgets.filter(b => bYears.includes(b.year) || links.some(l => l.budgetId === b.id))
+    .sort((a, b) => a.year - b.year || (a.kind === b.kind ? (a.date || "").localeCompare(b.date || "") : a.kind === "yearly" ? -1 : 1))
+    .flatMap(b => (b.lines || []).filter(l => { const it = lineItemOf(items, l); return it && it.id === curArea.id; }).map(l => ({ b, l, key: b.id + "|" + l.id }))) : [];
+  const autoKey = initial.id && f.itemKey === initial.itemKey && initKey ? initKey : bLine ? bLine.b.id + "|" + bLine.l.id : "none";
+  const bSel = f.bKey && (f.bKey === "none" || bOpts.some(o => o.key === f.bKey)) ? f.bKey : autoKey;
   const selB = bSel && bSel !== "none" ? budgets.find(b => b.id === bSel.split("|")[0]) : null;
   const selL = selB ? (selB.lines || []).find(l => l.id === bSel.split("|")[1]) : null;
   // achieved on that line: sponsorships linked to it, plus this item's unlinked sponsorships, in its year
@@ -6129,7 +6134,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
       {head(1, "What is being sponsored", <span className="ml-auto text-[11px] text-slate-500">{dates.length ? dates.length + " day" + (dates.length > 1 ? "s" : "") + ": " + shortDay(dates[0]) + (dates.length > 1 ? " – " + shortDay(dates[dates.length-1]) : "") : "No dates yet"}</span>)}
       <div className={grid}>
       <label className={lbl + " sm:col-span-2"}>Sponsoring item *
-        <select value={f.itemKey} onChange={e=>setF({...f,itemKey:e.target.value})} className={ic}>
+        <select value={f.itemKey} onChange={e=>setF({...f,itemKey:e.target.value,bKey:""})} className={ic}>
           <option value="">Choose an item…</option>
           {choices.slice().sort((x, y) => x.name.localeCompare(y.name)).map(a => <option key={a.id} value={"a:"+a.id}>{a.name}</option>)}
         </select>
@@ -6158,7 +6163,13 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
           ? <label className={lbl}>Number of weeks *<input type="number" min="1" value={f.customWeeks||""} onChange={e=>setF({...f,customWeeks:e.target.value})} className={ic}/></label>
           : <label className={lbl}>End date <span className="normal-case tracking-normal font-normal text-slate-400">(else a year)</span><input type="date" value={f.endDate||""} onChange={e=>setF({...f,endDate:e.target.value})} className={ic}/></label>}
       </>)}
-      {curArea && !selB && <div className={full + " text-[11px] text-amber-700"}>{curArea.name} isn't in the {bYears.join(" or ")} budget — add it in Finance → Budgets.</div>}
+      {curArea && bOpts.length > 0 && <label className={lbl + " sm:col-span-2"}>Counts towards budget
+        <select value={bSel} onChange={e=>setF({...f,bKey:e.target.value})} className={ic}>
+          {bOpts.map(o => <option key={o.key} value={o.key}>{budgetLabel(o.b)} → {lineName(o.l)}</option>)}
+          {bSel !== "none" && !bOpts.some(o => o.key === bSel) && <option value={bSel}>{selB ? budgetLabel(selB) : "Linked budget"}</option>}
+          <option value="none">Not linked to a budget</option>
+        </select></label>}
+      {curArea && !bOpts.length && !selB && <div className={full + " text-[11px] text-amber-700"}>{curArea.name} isn't in a {bYears.join(" or ")} budget — add it in Finance → Budgets.</div>}
       {selB && curArea && (() => { const cost = selL ? lineCost(selL) : budgetCost(selB), mine = parseFloat(f.amount) || 0, left = cost - got - mine;
           const w = x => Math.max(0, Math.min(100, cost ? x * 100 / cost : 0)) + "%";
           const cell = (t, v, c, bg) => <div className={"rounded-md px-2 py-1.5 " + (bg || "bg-slate-50")}><div className="text-[10px] text-slate-500">{t}</div><div className={"text-sm font-black " + c}>{v}</div></div>;
