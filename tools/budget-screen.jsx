@@ -16,7 +16,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
   const funding = budgetFunding(sponsorships, budgets, rotaSheets, sevas, standingOrders, { specials, hundi, config });
   const lines = draft || (b ? b.lines || [] : []);
   const fd = b ? funding[b.id] || { total: 0, lines: {}, rows: [] } : { total: 0, lines: {}, rows: [] };
-  const P = BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0], div = b && b.kind === "yearly" ? P[2] : 1;
+  const P = BUDGET_PERIODS.find(x => x[0] === per) || BUDGET_PERIODS[0], div = b && b.kind !== "occasion" ? P[2] : 1;
   const money = n => { const v = n / div; return Math.abs(v) < 100 && Math.round(v * 100) % 100 ? "£" + v.toFixed(2) : gbp0(v); };
   const pc = (x, of) => of > 0 ? Math.round(x * 100 / of) + "%" : "—";
   const cost = lines.reduce((t, l) => t + lineCost(l), 0), got = fd.total, left = cost - got;
@@ -59,12 +59,22 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
     upBudgets(bg); setDraft(null); setOpenLine(null); showToast("Budget saved" + (ren.length ? " — " + ren.length + " item" + (ren.length === 1 ? "" : "s") + " renamed" : "")); };
   const saveHdr = () => { const yr = parseInt(hdr.year), name = (hdr.name || "").trim();
     if (!(yr > 2000)) return showToast("Enter the year", "error");
-    if (!name) return showToast(hdr.kind === "yearly" ? "Enter a name" : "Choose or type the occasion", "error");
-    if (hdr.kind === "yearly" && budgets.some(x => x.kind === "yearly" && x.year === yr && x.id !== hdr.id)) return showToast("There's already a yearly budget for " + yr, "error");
-    const rec = { ...hdr, year: yr, name };
+    if (!name) return showToast("Enter a name for the budget", "error");
+    if (budgets.some(x => x.year === yr && x.id !== hdr.id && x.name.trim().toLowerCase() === name.toLowerCase())) return showToast("There's already a budget called " + name + " for " + yr, "error");
+    if (hdr.kind === "yearly" && budgets.some(x => x.kind === "yearly" && x.year === yr && x.id !== hdr.id)) return showToast("There's already a running-costs budget for " + yr, "error");
+    const picks = hdr.picks || {}, newLines = [];
+    for (const it of items) { const pk = picks[it.id]; if (!pk) continue;
+      if (!(parseFloat(pk.qty) > 0) || pk.rate === "" || !(parseFloat(pk.rate) >= 0)) return showToast("Enter how many and the cost for " + it.name, "error");
+      newLines.push({ id: uid(), itemId: it.id, label: it.name, cat: it.cat || "Pooja items", qty: pk.qty, unit: pk.unit, rate: (parseFloat(pk.rate) || 0).toFixed(2) }); }
+    const { picks: _p, ...rec0 } = hdr, rec = { ...rec0, year: yr, name };
     if (hdr.id) upBudgets(budgets.map(x => x.id === hdr.id ? { ...x, ...rec } : x));
-    else { const id = uid(); upBudgets([...budgets, { ...rec, id, lines: [], notes: "" }]); setSelId(id); }
-    setHdr(null); showToast(hdr.id ? "Budget updated" : "Budget created — now add its items"); };
+    else { const id = uid(); upBudgets([...budgets, { ...rec, id, lines: newLines, notes: "" }]); setSelId(id); setDraft(null); setOpenLine(null); setAdding(null); setDelAsk(false); }
+    setHdr(null); showToast(hdr.id ? "Budget updated" : "Budget created" + (newLines.length ? " with " + newLines.length + " item" + (newLines.length === 1 ? "" : "s") : " — now add its items")); };
+  const UNIT_QTY = { weeks: "52", months: "12", quarters: "4", "half-years": "2" };
+  const qtyFor = u => UNIT_QTY[u] || "1";
+  const pickDef = it => { const unit = lineKind({ cat: it.cat || "Pooja items" }).unit; return { qty: qtyFor(unit), unit, rate: "" }; };
+  const togglePick = it => { const pk = { ...(hdr.picks || {}) }; if (pk[it.id]) delete pk[it.id]; else pk[it.id] = pickDef(it); setHdr({ ...hdr, picks: pk }); };
+  const setPick = (id, k, v) => setHdr({ ...hdr, picks: { ...hdr.picks, [id]: { ...hdr.picks[id], [k]: v } } });
   const remove = () => {
     upBudgets(budgets.filter(x => x.id !== b.id));
     if (sponsorships.some(a => (a.donations || []).some(d => (d.budgetLinks || []).some(l => l.budgetId === b.id))))
@@ -79,7 +89,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
       head: [["Item", 40], ["Budget", 15, "r"], ["Met", 15, "r"], ["Left", 15, "r"], ["%", 10, "r"]], rows,
       stats: [["Total budget", money(cost)], ["Received", money(got) + " (" + pc(got, cost) + ")"], [left > 0 ? "Still needed" : "Over", money(Math.abs(left)) + " (" + pc(Math.abs(left), cost) + ")"]] })) showToast("Allow pop-ups to print", "error"); };
   const occasions = hdr ? specials.filter(sp => new Date(sp.date).getFullYear() === parseInt(hdr.year)).sort((x, y) => new Date(x.date) - new Date(y.date)) : [];
-  const nextFree = budgets.some(x => x.kind === "yearly" && x.year === thisYear) ? thisYear + 1 : thisYear;
+  const hasYearly = y => budgets.some(x => x.kind === "yearly" && x.year === parseInt(y) && (!hdr || x.id !== hdr.id));
   const tile = (t, v, sub, c) => <div className={"rounded-xl p-2.5 " + (c || "bg-slate-50")}><div className="text-[11px] text-slate-500">{t}</div><div className="text-base sm:text-lg font-black text-slate-800 leading-tight">{v}</div>{sub && <div className="text-[11px] font-bold text-slate-500">{sub}</div>}</div>;
 
   return (
@@ -87,29 +97,52 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
       <div className="flex items-center gap-2 flex-wrap">
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📒 Budgets</h3>
         <span className="flex-1"/>
-        {!hdr && <button onClick={()=>{ if (draft) return showToast("Save or discard the changes first", "error"); setHdr({ kind: budgets.some(x => x.kind === "yearly" && x.year === nextFree) ? "occasion" : "yearly", year: nextFree, name: budgets.some(x => x.kind === "yearly" && x.year === nextFree) ? "" : "Temple running costs", date: "", specialKey: "" }); }}
+        {!hdr && <button onClick={()=>{ if (draft) return showToast("Save or discard the changes first", "error"); setHdr({ kind: "general", year: thisYear, name: "", date: "", specialKey: "", picks: {} }); }}
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold">+ New budget</button>}
       </div>
 
       {hdr && (
-        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 grid grid-cols-2 gap-2">
-          <label className={lbl}>Budget for<select value={hdr.kind} onChange={e=>setHdr({ ...hdr, kind: e.target.value, name: e.target.value === "yearly" ? "Temple running costs" : "", specialKey: "", date: "" })} className={ic}>
-            <option value="yearly">The whole year</option><option value="occasion">A special occasion</option></select></label>
-          <label className={lbl}>Year<input type="number" value={hdr.year} onChange={e=>setHdr({ ...hdr, year: e.target.value })} className={ic}/></label>
-          {hdr.kind === "occasion" && occasions.length > 0 && <label className={lbl + " col-span-2"}>Occasion
-            <select value={hdr.specialKey || ""} onChange={e=>{ const sp = specials.find(x => x.key === e.target.value);
-                setHdr(sp ? { ...hdr, specialKey: sp.key, name: sp.label || sp.tag || "", date: new Date(sp.date).toISOString().slice(0, 10) } : { ...hdr, specialKey: "" }); }} className={ic}>
-              <option value="">Type a name instead…</option>
-              {occasions.map(sp => <option key={sp.key} value={sp.key}>{sp.label || sp.tag} — {new Date(sp.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</option>)}</select></label>}
-          <label className={lbl + (hdr.kind === "occasion" ? "" : " col-span-2")}>Name<input value={hdr.name} onChange={e=>setHdr({ ...hdr, name: e.target.value })} placeholder={hdr.kind === "yearly" ? "Temple running costs" : "e.g. Diwali"} className={ic}/></label>
-          {hdr.kind === "occasion" && <label className={lbl}>Date<input type="date" value={hdr.date || ""} onChange={e=>setHdr({ ...hdr, date: e.target.value })} className={ic}/></label>}
-          <div className="col-span-2 flex gap-2"><button onClick={saveHdr} className="flex-1 bg-indigo-600 text-white rounded-lg py-2 text-sm font-bold">{hdr.id ? "Save" : "Create budget"}</button>
+        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+          <div className="text-xs font-bold text-indigo-800">{hdr.id ? "Rename budget" : "New budget"}</div>
+          <div className="grid grid-cols-3 gap-2">
+            <label className={lbl + " col-span-2"}>Name *<input value={hdr.name} onChange={e=>setHdr({ ...hdr, name: e.target.value })} placeholder="e.g. Temple running costs, Diwali, New shrine" className={ic} autoFocus/></label>
+            <label className={lbl}>Year<input type="number" value={hdr.year} onChange={e=>setHdr({ ...hdr, year: e.target.value })} className={ic}/></label>
+          </div>
+          <label className={lbl}>Linked to (optional)<select value={hdr.kind === "occasion" ? "occ:" + (hdr.specialKey || "") : hdr.kind}
+              onChange={e=>{ const v = e.target.value;
+                if (v.startsWith("occ:")) { const sp = specials.find(x => x.key === v.slice(4));
+                  setHdr({ ...hdr, kind: "occasion", specialKey: sp ? sp.key : "", date: sp ? new Date(sp.date).toISOString().slice(0, 10) : hdr.date, name: hdr.name || (sp ? sp.label || sp.tag || "" : "") }); }
+                else setHdr({ ...hdr, kind: v, specialKey: "", date: "", name: hdr.name || (v === "yearly" ? "Temple running costs" : "") }); }} className={ic}>
+            <option value="general">Nothing — a budget of its own</option>
+            {(hdr.kind === "yearly" || !hasYearly(hdr.year)) && <option value="yearly">The year's running costs (standing orders, Rota Report income)</option>}
+            <option value="occ:">A special occasion (type the date)</option>
+            {occasions.map(sp => <option key={sp.key} value={"occ:" + sp.key}>Occasion: {sp.label || sp.tag} — {new Date(sp.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</option>)}
+          </select></label>
+          {hdr.kind === "occasion" && !hdr.specialKey && <label className={lbl}>Date<input type="date" value={hdr.date || ""} onChange={e=>setHdr({ ...hdr, date: e.target.value })} className={ic}/></label>}
+          {!hdr.id && <div className="space-y-1">
+            <div className={lbl}>Items from the sponsorable items list — tick the ones in this budget</div>
+            {!items.length && <p className="text-[11px] text-amber-700">No sponsorable items yet — add them in Temple Admin → Sponsorships → Items that can be sponsored. You can also add items to the budget later.</p>}
+            <div className="max-h-80 overflow-y-auto bg-white rounded-lg border border-slate-200 divide-y divide-slate-100">
+              {items.map(it => { const pk = (hdr.picks || {})[it.id], k = lineKind({ cat: it.cat || "Pooja items", unit: pk ? pk.unit : undefined });
+                return <div key={it.id} className={"px-2 py-1.5 " + (pk ? "bg-indigo-50/60" : "")}>
+                  <label className="flex items-center gap-2 text-sm text-slate-800 cursor-pointer"><input type="checkbox" checked={!!pk} onChange={()=>togglePick(it)}/><span className="flex-1">{it.name}</span>
+                    {pk && <span className="text-xs font-bold text-slate-600">{gbp0((parseFloat(pk.qty) || 0) * (parseFloat(pk.rate) || 0))}</span>}</label>
+                  {pk && <div className="grid grid-cols-3 gap-2 mt-1 pl-6">
+                    <label className={lbl}>How many<input type="number" min="0" value={pk.qty} onChange={e=>setPick(it.id, "qty", e.target.value)} className={ic}/></label>
+                    <label className={lbl}>Per<select value={pk.unit} onChange={e=>setHdr({ ...hdr, picks: { ...hdr.picks, [it.id]: { ...pk, unit: e.target.value, qty: pk.qty === qtyFor(pk.unit) ? qtyFor(e.target.value) : pk.qty } } })} className={ic}>{LINE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
+                    <label className={lbl}>{k.rate}<input type="number" min="0" step="0.01" value={pk.rate} onChange={e=>setPick(it.id, "rate", e.target.value)} className={ic}/></label>
+                  </div>}
+                </div>; })}
+            </div>
+            {Object.keys(hdr.picks || {}).length > 0 && <div className="text-xs font-bold text-slate-700 text-right">{Object.keys(hdr.picks).length} item{Object.keys(hdr.picks).length === 1 ? "" : "s"} · Total {gbp0(Object.values(hdr.picks).reduce((t, pk) => t + (parseFloat(pk.qty) || 0) * (parseFloat(pk.rate) || 0), 0))}</div>}
+          </div>}
+          <div className="flex gap-2"><button onClick={saveHdr} className="flex-1 bg-indigo-600 text-white rounded-lg py-2 text-sm font-bold">{hdr.id ? "Save" : "Create budget"}</button>
             <button onClick={()=>setHdr(null)} className="flex-1 bg-white border border-slate-200 text-slate-600 rounded-lg py-2 text-sm">Cancel</button></div>
         </div>)}
 
       {!b ? <p className="text-sm text-slate-400 py-4 text-center">No budgets yet — tap <b>+ New budget</b>.</p> : (<>
         <select value={b.id} onChange={e=>choose(e.target.value)} className="w-full border-2 border-indigo-200 rounded-xl px-3 py-2.5 text-base font-bold text-slate-800 bg-white">
-          {sorted.map(x => <option key={x.id} value={x.id}>{x.year} — {x.name}{x.kind === "yearly" ? "" : " ★" + (x.date ? " " + shortDay(x.date) : "")}</option>)}
+          {sorted.map(x => <option key={x.id} value={x.id}>{x.year} — {x.name}{x.kind === "occasion" ? " ★" + (x.date ? " " + shortDay(x.date) : "") : ""}</option>)}
         </select>
 
         <div className="grid grid-cols-3 gap-2">
@@ -125,7 +158,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           {tieOpen && <><div className="space-y-0.5">{untied.map(l => { const it = lineItemOf(items, l); return <div key={l.id} className="text-slate-700"><b>{l.label}</b> <span className="text-slate-400">{it ? "— ties to " + it.name + (it.name !== l.label.trim() ? " (renamed to this)" : "") : "— new item"}</span></div>; })}</div>
             <button onClick={tieAll} className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-lg py-2 font-bold">Make {untied.length === 1 ? "it a sponsorable item" : "them sponsorable items"}</button></>}
         </div>}
-        {b.kind === "yearly" && <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
+        {b.kind !== "occasion" && <div className="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
           {BUDGET_PERIODS.map(([k, l]) => <button key={k} onClick={()=>setPer(k)} className={"flex-1 px-1 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold " + (per === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500")}>{{ year: "Yearly", half: "Half-yearly", quarter: "Quarterly", month: "Monthly", week: "Weekly" }[k] || l}</button>)}
         </div>}
 
@@ -179,7 +212,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
             {items.length > 0 && !items.some(x => !inBudget(x)) && <p className="text-[11px] text-amber-700">Every sponsorable item is already in this budget.</p>}
             {!items.length && <p className="text-[11px] text-amber-700">No sponsorable items yet — add them in Temple Admin → Sponsorships → Items that can be sponsored.</p>}
           </div>); })()
-          : <button onClick={()=>{ setAdding({ itemId: "", qty: b.kind === "yearly" ? "52" : "1", unit: b.kind === "yearly" ? "weeks" : "items", rate: "" }); setOpenLine(null); }}
+          : <button onClick={()=>{ setAdding({ itemId: "", qty: b.kind !== "occasion" ? "52" : "1", unit: b.kind !== "occasion" ? "weeks" : "items", rate: "" }); setOpenLine(null); }}
               className="w-full border-2 border-dashed border-indigo-300 text-indigo-700 rounded-xl py-2.5 text-sm font-bold hover:bg-indigo-50">+ Add item</button>}
 
         {draft && <div className="sticky bottom-2 flex gap-2 bg-white/95 border border-amber-300 rounded-xl p-2 shadow-lg">
