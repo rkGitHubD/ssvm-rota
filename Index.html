@@ -9735,9 +9735,9 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
     // Find the next slot on or after today that has no closed sheet
     const nextSlot = allSlots.find(sl => {
       const ds = toDateStr(sl.date);
-      return ds >= todayStr && !closedDates.has(ds);
+      return isAdmin ? ds >= todayStr && !closedDates.has(ds) : ds === todayStr;   // Rota Leads: only the day itself
     });
-    const slotDate = nextSlot ? toDateStr(nextSlot.date) : todayStr;
+    const slotDate = isAdmin && nextSlot ? toDateStr(nextSlot.date) : todayStr;
     // Always read rota assignment from the calendar for the chosen date
     const rotaData = nextSlot ? (rotas[nextSlot.key]||{}) : {};
 
@@ -9870,6 +9870,14 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
   };
 
   const openNew = () => {
+    if (!isAdmin) {   // a Rota Lead starts a report only on the day of their own rota
+      const today = localDay(new Date()), slot = allSlots.find(sl => localDay(sl.date) === today), r = slot ? (rotas[slot.key] || {}) : {};
+      const me = currentUser && currentUser.memberId;
+      if (!me || !(r.lead === me || (r.secondary || []).includes(me)))
+        return showToast(slot ? "You can start a Rota Report only on the day of your own rota — today's rota is someone else's" : "You can start a Rota Report only on the day of your own rota", "error");
+      const have = rotaSheets.find(x => String(x.date || "").slice(0, 10) === today);
+      if (have) { setEditId(have.id); setView("edit"); return showToast("Today's Rota Report is already started — opened it"); }
+    }
     const s = blankSheet();
     upRotaSheets([...rotaSheets, s]);
     setEditId(s.id);
@@ -9949,7 +9957,7 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
                       className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-600 px-2.5 py-1.5 rounded-lg hover:bg-indigo-100 font-medium">🖨 Print</button>
                   )}
                   {s.status==="closed" && <WaPdfButton small showToast={showToast} text={sheetWaText(s, config)} make={()=>rotaSheetPdf(s, { config, rotaSheets, sponsorships })}/>}
-                  {(isAdmin || (currentUser && currentUser.memberId && s.createdById === currentUser.memberId || s.rotaLead === currentUser.name)) && (
+                  {(isAdmin || (s.status !== "closed" && currentUser && (currentUser.memberId && s.createdById === currentUser.memberId || s.rotaLead === currentUser.name))) && (
                     <button onClick={e=>{e.stopPropagation();if(confirm("Delete this report?"))upRotaSheets(rotaSheets.filter(x=>x.id!==s.id));}}
                       className="text-xs bg-red-50 border border-red-200 text-red-400 px-2.5 py-1.5 rounded-lg hover:bg-red-100 font-medium">Delete</button>
                   )}
