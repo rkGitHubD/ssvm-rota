@@ -1719,7 +1719,7 @@ function App() {
         {subTab==="Temple Schedule" && <VolunteerItinerary itineraries={itineraries}/>}
         {subTab==="Feedback"        && <VolunteerFeedback fb={fbQuestions} specials={specials} itineraries={itineraries} showToast={showToast}/>}
         {subTab==="Book Pooja"      && <BookPooja sevas={sevas} sponsorships={sponsorships} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} config={config} showToast={showToast} specials={specials} itineraries={itineraries}/>}
-        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors} poster={poster} upPoster={upPoster} standingOrders={standingOrders} upStandingOrders={upStandingOrders}/>}
+        {subTab==="Master Data"  && <MasterData config={config} upConfig={upConfig} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} members={members} upMembers={upMembers} specials={specials} upSpecials={upSpecials} activities={activities} upActs={upActs} registers={registers} upRegs={upRegs} regEntries={regEntries} showToast={showToast} rotas={rotas} upRotas={upRotas} allSlots={allSlots} cashInHand={cashInHand} upCashInHand={upCashInHand} sevas={sevas} upServices={upServices} sponsorships={sponsorships} upSponsorships={upSponsorships} inventory={inventory} upInventory={upInventory} rotaSheets={rotaSheets} itineraries={itineraries} upItineraries={upItineraries} prasadham={prasadham} upPrasadham={upPrasadham} priests={priests} upPriests={upPriests} hundi={hundi} upHundi={upHundi} budgets={budgets} upBudgets={upBudgets} fbQuestions={fbQuestions} upFbQuestions={upFbQuestions} donors={donors} upDonors={upDonors} poster={poster} upPoster={upPoster} standingOrders={standingOrders} upStandingOrders={upStandingOrders} userRole={userRole} userName={(currentUser && currentUser.name) || ""}/>}
         {subTab==="Rota Report"   && <RotaSheetTab rotaSheets={rotaSheets} upRotaSheets={upRotaSheets} members={members} registers={registers} upRegs={upRegs} regEntries={regEntries} upRegEntries={upRegEntries} rotas={rotas} config={config} allSlots={allSlots} showToast={showToast} sevas={sevas} sponsorships={sponsorships} inventory={inventory} cashInHand={cashInHand} upCashInHand={upCashInHand} isAdmin={isAdmin} priests={priests} prasadham={prasadham} currentUser={currentUser}/>}
         {subTab==="Settings"     && <Settings config={config} upConfig={upConfig} showToast={showToast}
     allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors,poster,standingOrders}}/>}
@@ -5909,7 +5909,37 @@ const shortDay = x => x ? new Date(x+"T12:00:00").toLocaleDateString("en-GB",{da
 
 // New / edit form — defined at the top level so typing never loses focus
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "en", { sensitivity: "base" });
-function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onSave, onCancel, showToast }) {
+// Sponsorship money: "promised" until someone confirms it arrived (bank or cash in hand); older records count as received
+const spReceived = d => (d.payStatus || "received") === "received";
+// Who may mark sponsorship money as received: any admin for now (later only the treasurer / bank authority)
+const canConfirmMoney = role => role === "admin";
+const todayYmd = () => localDay(new Date());
+function SponsorPayment({ f, setF, canConfirm, userName, org }) {
+  const rec = spReceived(f) && !!f.payStatus, legacy = !f.payStatus && !!f.id;
+  const mark = on => setF({ ...f, payStatus: on ? "received" : "promised", receivedOn: on ? todayYmd() : "", receivedBy: on ? (userName || "") : "" });
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <div className="text-xs font-extrabold uppercase tracking-wider text-slate-600">3 · Payment and Gift Aid</div>
+      <div>
+        <div className="text-xs font-semibold text-slate-600 mb-1">Paid by *</div>
+        <div className="flex gap-2">{Object.keys(PAY_LABEL).map(k => <button key={k} type="button" onClick={()=>setF({ ...f, pay: k })}
+          className={"flex-1 py-2 rounded-lg text-sm font-semibold border " + (f.pay === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50")}>{PAY_LABEL[k]}</button>)}</div>
+      </div>
+      <div className={"rounded-lg border p-2.5 flex items-center gap-2 flex-wrap " + (rec || legacy ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200")}>
+        <span className="flex-1 min-w-[10rem] text-sm">{rec ? <><b className="text-emerald-700">✅ Received</b><span className="text-xs text-slate-600"> · {f.receivedOn ? shortDay(f.receivedOn) : ""}{f.receivedBy ? " · by " + f.receivedBy : ""}</span></>
+          : legacy ? <><b className="text-emerald-700">✅ Received</b><span className="text-xs text-slate-600"> · recorded before payment status</span></>
+          : <><b className="text-amber-700">⏳ Promised</b><span className="text-xs text-slate-600"> · until the money is in the bank or cash in hand</span></>}</span>
+        {canConfirm ? (rec || legacy
+            ? <button type="button" onClick={()=>mark(false)} className="text-xs text-slate-500 underline">Back to Promised</button>
+            : <button type="button" onClick={()=>mark(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Mark as received</button>)
+          : !rec && !legacy && <span className="text-[11px] text-slate-500">The treasurer marks it received.</span>}
+      </div>
+      <GiftAidFields on={!!f.giftAid} house={f.gaHouse} postcode={f.gaPostcode} amount={f.amount} org={org}
+        onChange={(k, v) => setF({ ...f, [{ orderGiftAid: "giftAid", orderGaHouse: "gaHouse", orderGaPostcode: "gaPostcode" }[k]]: v })}/>
+    </div>
+  );
+}
+function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onSave, onCancel, showToast, canConfirm = false, userName = "", org = "" }) {
   const [f, setF] = useState(initial);
   const [oneDate, setOneDate] = useState("");
   const ic = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
@@ -5929,11 +5959,14 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
     if (f.itemKey === "new" && !f.newItem.trim()) return showToast("Type the new item's name","error");
     if (!(parseFloat(f.amount) >= 0) || f.amount === "") return showToast("Enter the amount paid","error");
     if (!dates.length) return showToast(f.frequency === "one-off" ? "Add at least one date" : "Choose a start date","error");
+    if (!f.pay && !(f.id && !f.payStatus)) return showToast("Choose how it is paid: cash, card or online","error");
+    if (f.giftAid && (!(f.gaHouse || "").trim() || !UK_POSTCODE.test((f.gaPostcode || "").trim()))) return showToast("Gift Aid needs the house name or number and a UK postcode","error");
     const amt = parseFloat(f.amount).toFixed(2);
     const outLinks = bSel === initKey && links.length > 1 ? links      // an older split between budgets stays as it was
       : bSel && bSel !== "none" ? [{ budgetId: bSel.split("|")[0], ...(bSel.split("|")[1] ? { lineId: bSel.split("|")[1] } : {}), amount: amt }] : [];
     const { bKey, ...rest } = f;
-    onSave({ ...rest, family: cleanFamily(f.family), amount: amt, rotaDates: dates, budgetLinks: outLinks.map(l => ({ budgetId: l.budgetId, ...(l.lineId ? { lineId: l.lineId } : {}), amount: parseFloat(l.amount).toFixed(2) })) }, again);
+    onSave({ ...rest, payStatus: rest.payStatus || (rest.id ? "received" : "promised"), giftAid: !!f.giftAid, gaHouse: f.giftAid ? (f.gaHouse || "").trim() : "", gaPostcode: f.giftAid ? (f.gaPostcode || "").trim().toUpperCase() : "",
+      family: cleanFamily(f.family), amount: amt, rotaDates: dates, budgetLinks: outLinks.map(l => ({ budgetId: l.budgetId, ...(l.lineId ? { lineId: l.lineId } : {}), amount: parseFloat(l.amount).toFixed(2) })) }, again);
   };
   const curArea = (f.itemKey || "").startsWith("a:") ? items.find(a => a.id === f.itemKey.slice(2)) : null;
   // only items added under "Items that can be sponsored" (not services); the current one when editing
@@ -5976,7 +6009,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
           {choices.slice().sort((x, y) => x.name.localeCompare(y.name)).map(a => <option key={a.id} value={"a:"+a.id}>{a.name}</option>)}
         </select>
         {choices.length === 0 && <span className="text-[11px] font-normal text-amber-700">No items in the {bYears.join(" or ")} budget yet — add them in Finance → Budgets</span>}</label>
-      <label className={lbl}>Amount paid £ *<input type="number" min="0" step="0.01" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})} placeholder="e.g. 51.00" className={ic}/></label>
+      <label className={lbl}>Amount £ *<input type="number" min="0" step="0.01" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})} placeholder="e.g. 51.00" className={ic}/></label>
       {curArea && !selB && <div className="sm:col-span-2 text-[11px] text-amber-700">{curArea.name} isn't in the {bYears.join(" or ")} budget — add it in Finance → Budgets.</div>}
       <label className={lbl}>How often
         <select value={f.frequency} onChange={e=>setF({...f,frequency:e.target.value})} className={ic}>
@@ -6023,7 +6056,8 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
       <label className={lbl}>Donor name *<input value={f.donor} list="sp-donors" autoComplete="off"
           onChange={e=>{ const v = e.target.value, d = donors.find(x => x.name.toLowerCase() === v.trim().toLowerCase());
             setF(d ? { ...f, donor:v, contact: f.contact || d.contact || "", email: f.email || d.email || "", gothram: f.gothram || d.gothram || "", nakshatram: f.nakshatram || d.nakshatram || "",
-              family: cleanFamily(f.family).length ? f.family : (d.family || []) } : { ...f, donor:v }); }}
+              family: cleanFamily(f.family).length ? f.family : (d.family || []),
+              ...(!f.giftAid && d.giftAid ? { giftAid: true, gaHouse: d.gaHouse || "", gaPostcode: d.gaPostcode || "" } : {}) } : { ...f, donor:v }); }}
           placeholder="Start typing — or a new name" className={ic}/>
         <datalist id="sp-donors">{donors.map(d => <option key={d.name} value={d.name}/>)}</datalist>
         {f.donor.trim() && !donors.some(x => x.name.toLowerCase() === f.donor.trim().toLowerCase()) && <span className="text-[11px] font-normal text-emerald-700">New donor — added to the list when saved</span>}</label>
@@ -6038,6 +6072,7 @@ function SponsorshipForm({ initial, items, sevas, budgets = [], donors = [], onS
           Keep these Sankalpam details for future (untick for this sponsorship only)</label></div>
       <label className={lbl+" sm:col-span-2"}>Notes<input value={f.notes||""} onChange={e=>setF({...f,notes:e.target.value})} placeholder="Optional" className={ic}/></label>
       </div>
+      <SponsorPayment f={f} setF={setF} canConfirm={canConfirm} userName={userName} org={org}/>
       <div className="flex gap-2 flex-wrap">
         <button onClick={() => save(false)} className="flex-1 min-w-[9rem] bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg py-2 text-sm font-bold">{initial.id ? "Save changes" : "Add sponsorship"}</button>
         {!initial.id && <button onClick={() => save(true)} className="flex-1 min-w-[9rem] bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg py-2 text-sm font-bold">Save &amp; add another sponsor{curArea ? " for " + curArea.name : ""}</button>}
@@ -6120,8 +6155,11 @@ function revenueRows({ sponsorships = [], rotaSheets = [], hundi = [], standingO
   sponsorships.forEach(ar => (ar.donations || []).forEach(d => { const dates = (d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort();
     const date = dates[0] || d.startDate || ""; if (!date) return;
     if (d.bookingId) return rows.push({ stream:"rota", kind:"booking", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:0, source:"Pooja booking" });
+    const amt = parseFloat(d.amount) || 0;
+    if (!spReceived(d)) return rows.push({ stream:"sponsor", kind:"promised", promised:true, date, donor:(d.donor || "").trim(), item:ar.name, amount:amt, source:"Sponsorship (promised)", budgetLinks:d.budgetLinks || [], areaId:ar.id });
     rows.push({ stream:"sponsor", kind:"sponsor", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:ar.name + (dates.length > 1 ? " · " + dates.length + " days" : ""),
-      amount:parseFloat(d.amount) || 0, source:"Sponsorship", budgetLinks:d.budgetLinks || [], areaId:ar.id }); }));
+      amount:amt, source:"Sponsorship", budgetLinks:d.budgetLinks || [], areaId:ar.id });
+    if (d.giftAid && amt) rows.push({ stream:"giftaid", kind:"giftaid", date, donor:"", item:"Gift Aid claim · " + (d.donor || "").trim(), amount:Math.round(amt * 25) / 100, source:"Gift Aid (HMRC)" }); }));
   return rows;
 }
 
@@ -6139,7 +6177,8 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const years = [...new Set([thisYear - 1, thisYear, thisYear + 1].concat(rows.map(r => parseInt(r.date.slice(0, 4))).filter(Boolean)))].sort();
-  const inYear = rows.filter(r => r.date.slice(0, 4) === String(year) && r.amount > 0);
+  const inYear = rows.filter(r => r.date.slice(0, 4) === String(year) && r.amount > 0 && !r.promised);
+  const promisedIn = rows.filter(r => r.date.slice(0, 4) === String(year) && r.promised).reduce((t, r) => t + r.amount, 0);
   const total = inYear.reduce((t, r) => t + r.amount, 0);
   const yb = budgets.find(b => b.kind === "yearly" && b.year === year);
   const cats = [...new Set(BUDGET_LINE_KINDS.map(k => k.cat).concat(((yb || {}).lines || []).map(l => l.cat)))];
@@ -6163,6 +6202,7 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
               <div className="text-xs font-bold text-slate-600">{s.icon} {s.label}</div>
               <div className="text-xl font-black text-slate-800">{gbp0(amt)}</div>
               <div className="text-[11px] text-slate-500">{total ? Math.round(amt * 100 / total) + "% · " : ""}{people} donor{people === 1 ? "" : "s"}</div>
+              {s.key === "sponsor" && promisedIn > 0 && <div className="text-[11px] font-semibold text-amber-700">+ {gbp0(promisedIn)} promised</div>}
               <div className="text-[10px] text-slate-400">From: {s.where}</div>
             </div>); })}
       </div>
@@ -6538,19 +6578,21 @@ function DonorBook({ donors = [], upDonors, sponsorships = [], upSponsorships, s
   );
 }
 
-function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], budgets=[], upBudgets=null, config={}, donors=[], upDonors=()=>{} }) {
+function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], budgets=[], upBudgets=null, config={}, donors=[], upDonors=()=>{}, userRole="", userName="" }) {
+  const canConfirm = canConfirmMoney(userRole);
+  const [payFilter, setPayFilter] = useState("");
   // Known donors: the donor list plus anyone already on a sponsorship
   const donorKey = n => (n || "").trim().toLowerCase();
   const knownDonors = (() => { const m = {};
     donors.forEach(d => { if (d.name) m[donorKey(d.name)] = d; });
-    sponsorships.forEach(a => (a.donations || []).forEach(d => { const k = donorKey(d.donor); if (k && !m[k]) m[k] = { name: d.donor.trim(), contact: d.contact, email: d.email, gothram: d.gothram, nakshatram: d.nakshatram }; }));
+    sponsorships.forEach(a => (a.donations || []).forEach(d => { const k = donorKey(d.donor); if (k && !m[k]) m[k] = { name: d.donor.trim(), contact: d.contact, email: d.email, gothram: d.gothram, nakshatram: d.nakshatram, giftAid: d.giftAid, gaHouse: d.gaHouse, gaPostcode: d.gaPostcode }; }));
     return Object.values(m).sort((x, y) => x.name.localeCompare(y.name)); })();
   const [listOpen, setListOpen] = useState(false);
   const [newDonor, setNewDonor] = useState("");
   const addDonorName = n => { const t = (n || "").trim(); if (!t) return;
     if (donors.some(d => donorKey(d.name) === donorKey(t))) return showToast("Already in the list", "error");
     upDonors([...donors, { id: uid(), name: t }].sort((x, y) => x.name.localeCompare(y.name))); setNewDonor(""); showToast(t + " added"); };
-  const blank = { donor:"", contact:"", email:"", gothram:"", nakshatram:"", family:[], itemKey:"", newItem:"", amount:"", frequency:"one-off", rotaDates:[], startDate:"", endDate:"", customWeeks:"", notes:"", budgetLinks:[] };
+  const blank = { donor:"", contact:"", email:"", pay:"", payStatus:"promised", giftAid:false, gaHouse:"", gaPostcode:"", gothram:"", nakshatram:"", family:[], itemKey:"", newItem:"", amount:"", frequency:"one-off", rotaDates:[], startDate:"", endDate:"", customWeeks:"", notes:"", budgetLinks:[] };
   const [budgetFilter, setBudgetFilter] = useState("");
   const [form, setForm]       = useState(null);    // null | { ...record, itemKey, areaId?(when editing) }
   const [search, setSearch]   = useState("");
@@ -6567,6 +6609,7 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
   })).sort((x, y) => (y.first||"").localeCompare(x.first||""));
   const budgetNames = r => (r.budgetLinks || []).map(l => budgets.find(b => b.id === l.budgetId)).filter(Boolean).map(budgetLabel);
   const shown = records.filter(r => (!itemFilter || r.areaId === itemFilter) && (!statusFilter || r.status === statusFilter)
+    && (!payFilter || (payFilter === "promised" ? !spReceived(r) : spReceived(r)))
     && (!budgetFilter || (budgetFilter === "none" ? !budgetNames(r).length : (r.budgetLinks || []).some(l => l.budgetId === budgetFilter)))
     && (!search || (r.donor + " " + (r.contact||"") + " " + r.item).toLowerCase().includes(search.toLowerCase())));
 
@@ -6600,13 +6643,16 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
       nd = nd.filter(d => donorKey(d.name) !== donorKey(was.donor));          // old spelling no longer used
     const have = nd.find(d => [d.name].concat(d.aka || []).some(n => donorKey(n) === dk));
     const det = Object.fromEntries(Object.entries({ contact: (rec.contact||"").trim(), email: (rec.email||"").trim(), gothram: (rec.gothram||"").trim(),
-      nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family) }).filter(([k, v]) => (Array.isArray(v) ? v.length : v)
+      nakshatram: (rec.nakshatram||"").trim(), family: cleanFamily(rec.family), ...(rec.giftAid ? { giftAid: true, gaHouse: rec.gaHouse, gaPostcode: rec.gaPostcode } : {}) }).filter(([k, v]) => (Array.isArray(v) ? v.length : v)
       && (rec.keepDetails !== false || !["gothram", "nakshatram", "family"].includes(k))));
     if (!have) nd = [...nd, { id: uid(), name: rec.donor.trim(), ...det }].sort((x, y) => x.name.localeCompare(y.name));
     else if (Object.entries(det).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(have[k]))) nd = nd.map(d => d === have ? { ...d, id: d.id || uid(), ...det } : d);
     if (nd !== donors) upDonors(nd);
     showToast(rec.id ? "Sponsorship updated" : "Sponsorship added");
   };
+  const markReceived = r => { upSponsorships(items.map(a => a.id === r.areaId ? { ...a, donations:(a.donations||[]).map(d => d.id === r.id ? { ...d, payStatus:"received", receivedOn: todayYmd(), receivedBy: userName } : d) } : a));
+    showToast("£" + parseFloat(r.amount || 0).toFixed(2) + " from " + r.donor + " marked received"); };
+  const promised = records.filter(r => !spReceived(r)), promisedAmt = promised.reduce((t, r) => t + parseFloat(r.amount || 0), 0);
   const remove = r => { upSponsorships(items.map(a => a.id === r.areaId ? { ...a, donations:(a.donations||[]).filter(d => d.id !== r.id) } : a)); setDelKey(null); showToast("Sponsorship removed"); };
   const addItem = name => { const n = name.trim(); if (!n) return; if (items.some(a => a.name.toLowerCase() === n.toLowerCase())) return showToast("That item already exists","error");
     upSponsorships([...items, { id:uid(), name:n, cat:newCat, notes:"", donations:[] }]); setNewItem(""); showToast(n+" added"); };
@@ -6659,17 +6705,18 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
           </div>
           {!form && <button onClick={()=>setForm(blank)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold">+ New sponsorship</button>}
         </div>
-        {form && <SponsorshipForm key={form.id || "new" + (form._n || 0)} initial={form} items={items} sevas={sevas} budgets={budgets} donors={knownDonors} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast}/>}
+        {form && <SponsorshipForm key={form.id || "new" + (form._n || 0)} initial={form} items={items} sevas={sevas} budgets={budgets} donors={knownDonors} onSave={saveRecord} onCancel={()=>setForm(null)} showToast={showToast} canConfirm={canConfirm} userName={userName} org={config.fullName || config.orgName}/>}
       </div>
 
       {/* All records */}
-      <Foldable icon="📜" title={"All sponsorships (" + records.length + ")"} note={records.filter(r => r.status === "Active").length + " active · " + records.filter(r => r.status === "Upcoming").length + " upcoming · " + records.filter(r => r.status === "Completed").length + " completed"}>
+      <Foldable icon="📜" title={"All sponsorships (" + records.length + ")"} note={records.filter(r => r.status === "Active").length + " active · " + records.filter(r => r.status === "Upcoming").length + " upcoming · " + records.filter(r => r.status === "Completed").length + " completed" + (promised.length ? " · ⏳ " + promised.length + " promised (" + gbp0(promisedAmt) + ")" : "")}>
       <div className="space-y-3">
         <div className="flex gap-2 flex-wrap items-center">
           <span className="flex-1"/>
           <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search donor…" className={ic+" w-36"}/>
           <select value={itemFilter} onChange={e=>setItemFilter(e.target.value)} className={ic}><option value="">All items</option>{items.slice().sort(byName).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className={ic}><option value="">Any status</option>{["Upcoming","Active","Completed"].map(x => <option key={x}>{x}</option>)}</select>
+          <select value={payFilter} onChange={e=>setPayFilter(e.target.value)} className={ic}><option value="">Promised or received</option><option value="promised">⏳ Promised</option><option value="received">✅ Received</option></select>
           {budgets.length > 0 && <select value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)} className={ic}><option value="">Any budget</option><option value="none">Not linked</option>{budgets.slice().sort((a,b)=>b.year-a.year).map(b => <option key={b.id} value={b.id}>{budgetLabel(b)}</option>)}</select>}
           {shown.length > 0 && <button onClick={repArea ? reportPdf : listPdf} className="text-xs bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg font-bold">🖨 {repArea ? repArea.name + " report" : "PDF"}</button>}
         </div>
@@ -6679,14 +6726,21 @@ function MDSponsorships({ sponsorships=[], upSponsorships, showToast, sevas=[], 
             <div key={l} className="bg-slate-50 rounded-xl p-3"><div className="text-xs text-slate-500">{repArea.name} · {l}</div><div className="text-lg font-black text-slate-800">{v}</div></div>))}</div>}
         {shown.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">No sponsorships{records.length ? " match" : " yet"}.</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[900px]">
-              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th+" text-right"}>Paid</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
+            <table className="w-full text-sm min-w-[1000px]">
+              <thead><tr className="border-b border-slate-200 bg-slate-50"><th className={th}>Donor</th><th className={th}>Item</th><th className={th+" text-right"}>Amount</th><th className={th}>Payment</th><th className={th}>How often</th><th className={th}>From – to</th><th className={th+" text-right"}>Days</th><th className={th}>Status</th><th className={th}></th></tr></thead>
               <tbody>
                 {shown.map(r => (
                   <tr key={r.areaId+r.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="px-2 py-2"><div className="font-medium text-slate-800">{r.donor}</div>{r.contact && <div className="text-xs text-slate-400">{r.contact}</div>}</td>
                     <td className="px-2 py-2">{r.item}</td>
                     <td className="px-2 py-2 text-right font-semibold">{gbp0(parseFloat(r.amount||0))}</td>
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      {spReceived(r) ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700" title={r.receivedOn ? "Received " + shortDay(r.receivedOn) + (r.receivedBy ? " by " + r.receivedBy : "") : ""}>✅ Received</span>
+                        : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">⏳ Promised</span>}
+                      {r.pay && <span className="text-xs text-slate-500 ml-1">{(PAY_LABEL[r.pay] || "").split(" ").slice(1).join(" ")}</span>}
+                      {r.giftAid && <span className="text-xs text-emerald-700 font-semibold ml-1" title="Gift Aid declared">· GA</span>}
+                      {!spReceived(r) && canConfirm && <button onClick={()=>markReceived(r)} className="block mt-1 text-[11px] bg-emerald-600 text-white px-2 py-0.5 rounded font-bold">Mark received</button>}
+                    </td>
                     <td className="px-2 py-2 capitalize">{r.frequency}</td>
                     <td className="px-2 py-2 whitespace-nowrap">{shortDay(r.first)}{r.dates.length > 1 ? " – "+shortDay(r.last) : ""}</td>
                     <td className="px-2 py-2 text-right">{r.done}/{r.dates.length}</td>
@@ -6908,7 +6962,7 @@ const MD_SECTIONS = [
   { key:"posters",      label:"🖼 Posters",         desc:"Thank-you poster" },
 ];
 
-function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions, donors=[], upDonors, poster={}, upPoster, standingOrders=[], upStandingOrders }) {
+function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, members, upMembers, specials, upSpecials, activities, upActs, registers, upRegs, regEntries, showToast, rotas, upRotas, allSlots, cashInHand, upCashInHand, sevas, upServices, sponsorships, upSponsorships, inventory, upInventory, rotaSheets, itineraries, upItineraries, prasadham, upPrasadham, priests, upPriests, hundi=[], upHundi, budgets=[], upBudgets, fbQuestions, upFbQuestions, donors=[], upDonors, poster={}, upPoster, standingOrders=[], upStandingOrders, userRole="", userName="" }) {
   const [section, setSection] = useState(() => { const s0 = MD_START.section || "members"; MD_START.section = null; return s0; });
   return (
     <div className="space-y-5">
@@ -6943,7 +6997,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="finance"      && <MDFinance      rotaSheets={rotaSheets} hundi={hundi} upHundi={upHundi} showToast={showToast} generalOffers={generalOffers} budgets={budgets} upBudgets={upBudgets} sponsorships={sponsorships} upSponsorships={upSponsorships} specials={specials} config={config} sevas={sevas} standingOrders={standingOrders} upStandingOrders={upStandingOrders} upConfig={upConfig} donors={donors} upDonors={upDonors}/>}
       {section==="services"        && <MDServices        sevas={sevas} upServices={upServices} showToast={showToast}/>}
       {section==="donors"       && <MDDonors members={members} donors={donors} upDonors={upDonors} sponsorships={sponsorships} upSponsorships={upSponsorships} standingOrders={standingOrders} upStandingOrders={upStandingOrders} rotaSheets={rotaSheets} hundi={hundi} specials={specials} config={config} showToast={showToast}/>}
-      {section==="sponsorships" && <MDSponsorships sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast} sevas={sevas} budgets={budgets} upBudgets={upBudgets} config={config} donors={donors} upDonors={upDonors}/>}
+      {section==="sponsorships" && <MDSponsorships sponsorships={sponsorships} upSponsorships={upSponsorships} showToast={showToast} sevas={sevas} budgets={budgets} upBudgets={upBudgets} config={config} donors={donors} upDonors={upDonors} userRole={userRole} userName={userName}/>}
       {section==="inventory"    && <MDInventory    inventory={inventory} upInventory={upInventory} showToast={showToast}/>}
       {section==="posters"      && <MDPosters poster={poster} upPoster={upPoster} config={config} specials={specials} sponsorships={sponsorships} rotaSheets={rotaSheets} rotas={rotas} prasadham={prasadham} itineraries={itineraries} showToast={showToast}/>}
       {section==="feedback"     && <MDFeedback fb={fbQuestions} upFb={upFbQuestions} showToast={showToast} specials={specials}/>}
@@ -7048,6 +7102,10 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
   };
   revenueRows({ sponsorships, rotaSheets, hundi, standingOrders, specials }).forEach(r => {
     if (!r.amount) return;
+    if (r.promised) { const y = String(r.date).slice(0, 4), b = (r.budgetLinks || []).map(l => budgets.find(x => x.id === l.budgetId)).find(Boolean)
+        || budgets.filter(x => String(x.year) === y).find(x => (x.lines || []).some(l => { const it = lineItemOf(sponsorships, l); return it && it.id === r.areaId; }));
+      if (b) { const f = by[b.id] = by[b.id] || { total:0, rows:[], lines:{} }; f.promised = (f.promised || 0) + r.amount; }
+      return; }
     const row = { donor:r.donor || "—", item:r.item + (r.occasion ? " · " + r.occasion : ""), amount:r.amount, source:r.source, stream:r.stream, first:r.date };
     if (r.kind === "sponsor" && (r.budgetLinks || []).length) return r.budgetLinks.forEach(l => { const amt = parseFloat(l.amount) || 0;
       if (amt) put(l.budgetId, l.lineId, { ...row, amount:amt }); });
@@ -7336,6 +7394,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           {tile("Received", money(got), pc(got, cost), "bg-emerald-50")}
           {tile(left > 0 ? "Difference" : left < 0 ? "Over budget" : "Fully met", money(Math.abs(left)), pc(Math.abs(left), cost), left > 0 ? "bg-red-50" : "bg-emerald-50")}
         </div>
+        {fd.promised > 0 && <div className="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">⏳ <b>{money(fd.promised)}</b> promised by sponsors — not in Received until the money arrives.</div>}
         {fd.expected > 0 && <div className="text-[11px] text-indigo-700 bg-indigo-50 rounded-lg px-2.5 py-1.5">🏦 Received includes <b>{money(fd.expected)}</b> expected from standing orders for the months still to come.</div>}
         <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (got >= cost ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (cost > 0 ? Math.min(100, got / cost * 100) : 0) + "%" }}/></div>
 
@@ -7424,11 +7483,14 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
 // Gift Aid report: every donation flagged for Gift Aid — taken on closed Rota Reports, and
 // pledged through accepted Book Pooja requests (whose payment the admin should check) —
 // with a CSV in HMRC's schedule columns for the claim
-function GiftAidPanel({ sheets, bookings=[] }) {
+function GiftAidPanel({ sheets, bookings=[], sponsorships=[], inMonth=()=>true }) {
   const [withBookings, setWithBookings] = useState(false);
   const all = sheets.flatMap(sh => ((sh.donationBook||{}).donors||[]).filter(d => d.giftAid).map(d => ({ ...d, sheetDate: sh.date, source:"Rota Report " + (d.no||"") })))
     .concat(bookings.filter(o => o.giftAid && o.status === "accepted" && parseFloat(o.amount) > 0)
       .map(o => ({ name:o.name, gaHouse:o.gaHouse, gaPostcode:o.gaPostcode, amount:o.amount, sheetDate:o.date, source:"Book Pooja", booking:true })))
+    .concat(sponsorships.flatMap(a => (a.donations || []).filter(d => d.giftAid && spReceived(d) && parseFloat(d.amount) > 0)
+      .map(d => ({ name:d.donor, gaHouse:d.gaHouse, gaPostcode:d.gaPostcode, amount:d.amount, sheetDate:d.receivedOn || ((d.rotaDates || []).slice().sort()[0]) || d.startDate || "", source:"Sponsorship · " + a.name })))
+      .filter(d => inMonth(d.sheetDate)))
     .sort((a, b) => (a.sheetDate||"").localeCompare(b.sheetDate||""));
   const rows = withBookings ? all : all.filter(d => !d.booking);   // what the CSV and totals cover
   const total = rows.reduce((t, d) => t + parseFloat(d.amount||0), 0);
@@ -7787,7 +7849,7 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
         </div>
       </FinFold>
       {hundiPanel}
-      <GiftAidPanel sheets={sorted} bookings={(generalOffers||[]).filter(function(o){ return isBooking(o) && (filterMonth==="all" || (o.date||"").slice(0,7)===filterMonth); })}/>
+      <GiftAidPanel sheets={sorted} sponsorships={sponsorships} inMonth={function(d){ return filterMonth==="all" || String(d||"").slice(0,7)===filterMonth; }} bookings={(generalOffers||[]).filter(function(o){ return isBooking(o) && (filterMonth==="all" || (o.date||"").slice(0,7)===filterMonth); })}/>
 
     </div>
   );

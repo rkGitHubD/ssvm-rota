@@ -157,6 +157,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           {tile("Received", money(got), pc(got, cost), "bg-emerald-50")}
           {tile(left > 0 ? "Difference" : left < 0 ? "Over budget" : "Fully met", money(Math.abs(left)), pc(Math.abs(left), cost), left > 0 ? "bg-red-50" : "bg-emerald-50")}
         </div>
+        {fd.promised > 0 && <div className="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">⏳ <b>{money(fd.promised)}</b> promised by sponsors — not in Received until the money arrives.</div>}
         {fd.expected > 0 && <div className="text-[11px] text-indigo-700 bg-indigo-50 rounded-lg px-2.5 py-1.5">🏦 Received includes <b>{money(fd.expected)}</b> expected from standing orders for the months still to come.</div>}
         <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (got >= cost ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (cost > 0 ? Math.min(100, got / cost * 100) : 0) + "%" }}/></div>
 
