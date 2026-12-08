@@ -2490,7 +2490,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                       <WhatsAppIcon className="w-3.5 h-3.5"/>{leadPhone ? "Send to " + (lead || "Rota Lead").split(" ")[0] : "Send"}</button>
                   </div>)}
                 {nextRotaNote(config) && !closedOn(itineraries, nextDateStr) && (
-                  <div className="text-xs md:text-sm font-semibold text-pink-800 bg-pink-50 border border-pink-200 rounded-md px-2 py-1">🌼 {nextRotaNote(config)}</div>)}
+                  <div className="text-[11px] md:text-xs italic text-fuchsia-700 truncate" title={nextRotaNote(config)}>🌼 {nextRotaNote(config)}</div>)}
               </div>
               {!readOnly && <span className="hidden md:inline text-slate-300 text-xl flex-shrink-0">›</span>}
             </div>
