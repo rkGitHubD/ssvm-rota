@@ -2,13 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, shrink-to-fit=no"/>
 <title>Volunteer Rota System</title>
 <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  #root { overflow-x: clip; }
+  body { overflow-wrap: break-word; }
+  img, svg, video, canvas { max-width: 100%; }
+  input, select, textarea { max-width: 100%; }
   label > input, label > select, label > textarea { min-width: 0; max-width: 100%; }
   input[type="date"], input[type="time"], input[type="month"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; min-height: 2.15rem; text-align: left; }
   input[type="date"]::-webkit-date-and-time-value { text-align: left; }
