@@ -2403,7 +2403,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
                   if (bagAt)             lines.push("👜 Temple Bag At: "+bagAt);
-                  if (itemsBy)           lines.push("🛍 Pooja items to be collected by: "+itemsBy);
+                  if (itemsBy)           lines.push("🛍 Pooja items collected by: "+itemsBy);
                   if (bookedSponsors.length>0) {
                     lines.push("");
                     lines.push("🤝 Sponsors");
@@ -2464,7 +2464,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
                     prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
                     bagAt && ["👜", "Temple Bag At", "Temple Bag At", <span className="font-semibold text-slate-700">{bagAt}</span>],
-                    itemsBy && ["🛍", "Pooja items by", "Pooja items to be collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
+                    itemsBy && ["🛍", "Pooja items collected by", "Pooja items collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
                   ].filter(Boolean).map(([ic, short, long, val]) => (
                     <React.Fragment key={long}>
                       <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>

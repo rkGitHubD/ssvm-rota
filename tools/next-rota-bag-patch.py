@@ -10,17 +10,17 @@ sub('''        const prasCollect = prasadhamCollection(r, prasadham);''', '''   
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
         const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"''')
 sub('''                  if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
-                  if (itemsBy)           lines.push("🛍 Pooja items to be collected by: "+itemsBy);
+                  if (itemsBy)           lines.push("🛍 Pooja items collected by: "+itemsBy);
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);''',
 '''                  if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
                   if (bagAt)             lines.push("👜 Temple Bag At: "+bagAt);
-                  if (itemsBy)           lines.push("🛍 Pooja items to be collected by: "+itemsBy);''')
+                  if (itemsBy)           lines.push("🛍 Pooja items collected by: "+itemsBy);''')
 sub('''                    prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
-                    itemsBy && ["🛍", "Pooja items by", "Pooja items to be collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
+                    itemsBy && ["🛍", "Pooja items collected by", "Pooja items collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
                     prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],''',
 '''                    prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
                     prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
                     bagAt && ["👜", "Temple Bag At", "Temple Bag At", <span className="font-semibold text-slate-700">{bagAt}</span>],
-                    itemsBy && ["🛍", "Pooja items by", "Pooja items to be collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],''')
+                    itemsBy && ["🛍", "Pooja items collected by", "Pooja items collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],''')
 open(p, "w").write(s); print("ok")
