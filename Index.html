@@ -2361,7 +2361,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const prasCollect = prasadhamCollection(r, prasadham);
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
-        const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) : "";
+        const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"
         const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
         const sankalpamMsg = () => {

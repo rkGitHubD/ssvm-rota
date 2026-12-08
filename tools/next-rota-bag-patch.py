@@ -8,7 +8,7 @@ def sub(o, n):
 sub('''        const prasCollect = prasadhamCollection(r, prasadham);''', '''        const prasCollect = prasadhamCollection(r, prasadham);
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
-        const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) : "";''')
+        const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"''')
 sub('''                  if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
                   if (itemsBy)           lines.push("🛍 Pooja items to be collected by: "+itemsBy);
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);''',
