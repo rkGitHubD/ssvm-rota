@@ -2363,6 +2363,8 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const prasCollect = prasadhamCollection(r, prasadham);
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
+        const lastSheet = rotaSheets.filter(sh => sh.date && ymdOf(sh.date) < nextDateStr).sort((a, b) => ymdOf(a.date).localeCompare(ymdOf(b.date))).slice(-1)[0];
+        const toBuy = (((lastSheet || {}).toBuy) || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ") || "None";
         const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"
         const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
@@ -2406,6 +2408,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
                   if (bagAt)             lines.push("👜 Temple Bag At: "+bagAt);
                   if (itemsBy)           lines.push("🛍 Pooja items collected by: "+itemsBy);
+                  lines.push("🛒 To buy for temple: "+toBuy);
                   if (bookedSponsors.length>0) {
                     lines.push("");
                     lines.push("🤝 Sponsors");
@@ -2468,6 +2471,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
                     bagAt && ["👜", "Temple Bag At", "Temple Bag At", <span className="font-semibold text-slate-700">{bagAt}</span>],
                     itemsBy && ["🛍", "Pooja items collected by", "Pooja items collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
+                    ["🛒", "To buy for temple", "To buy for temple", toBuy === "None" ? <span className="text-slate-400">None</span> : <span className="font-semibold text-rose-700">{toBuy}</span>],
                   ].filter(Boolean).map(([ic, short, long, val]) => (
                     <React.Fragment key={long}>
                       <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>
