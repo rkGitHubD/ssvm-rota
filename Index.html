@@ -2359,6 +2359,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const sankalpamSp = bookedSponsors.filter(sp => sankalpamText(sp));
         const itemsBy = poojaItemsText(r, getName);
         const prasCollect = prasadhamCollection(r, prasadham);
+        // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
+        const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
+        const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) : "";
         const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
         const sankalpamMsg = () => {
@@ -2398,8 +2401,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
                   if (priestName)        lines.push("🔔 Priest: "+priestName);
                   if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
+                  if (prasCollect)       lines.push("📦 Prasadham collected by: "+prasCollect);
+                  if (bagAt)             lines.push("👜 Temple bag at: "+bagAt);
                   if (itemsBy)           lines.push("🛍 Pooja items collection: "+itemsBy);
-                  if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
                   if (bookedSponsors.length>0) {
                     lines.push("");
                     lines.push("🤝 Sponsors");
@@ -2458,8 +2462,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                       : <span className="text-slate-400">None booked</span>],
                     priestName && ["🔔", "Priest", "Priest", <span className="font-semibold text-indigo-700">{priestName}</span>],
                     prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
+                    prasCollect && ["📦", "Collected by", "Prasadham collected by", <span className="font-semibold text-slate-700">{prasCollect}</span>],
+                    bagAt && ["👜", "Temple bag", "Temple bag at", <span className="font-semibold text-slate-700">{bagAt}</span>],
                     itemsBy && ["🛍", "Pooja items", "Pooja items collection", <span className="font-semibold text-slate-700">{itemsBy}</span>],
-                    prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
                   ].filter(Boolean).map(([ic, short, long, val]) => (
                     <React.Fragment key={long}>
                       <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>
