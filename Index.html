@@ -2317,6 +2317,8 @@ function Kpi({ label, value, sub, tone="slate", bar, onClick }) {
 }
 
 // ─── Next Rota card: admin Dashboard, and read-only on the Rota Lead's calendar ──
+const NEXT_ROTA_NOTE_DEFAULT = "Please buy 2 Chrysanthemum flower bunches";
+const nextRotaNote = config => ((config || {}).nextRotaNote === undefined ? NEXT_ROTA_NOTE_DEFAULT : config.nextRotaNote || "").trim();
 function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, setTab = null, sponsorships = [], prasadham = [], priests = [], rotaSheets = [], itineraries = [], readOnly = false }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const getName = id => members.find(m=>m.id===id)?.name||"—";
@@ -2413,6 +2415,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     lines.push("🙏 Reminder: "+(lead ? lead+" (Rota Lead)" : "Rota Lead")+", please check today's sponsors and their Sankalpam details"
                       +(sankalpamSp.length ? " — sent to you separately" : "")+", and include them in the Sankalpam.");
                   }
+                  if (nextRotaNote(config)) { lines.push(""); lines.push("🌼 "+nextRotaNote(config)); }
                   lines.push("");
                   lines.push("🙏 "+config.orgName);
                   var msg = encodeURIComponent(lines.join("\n"));
@@ -2482,6 +2485,8 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                       title={leadPhone ? "Send the Sankalpam details to " + (lead || "the Rota Lead") + " on WhatsApp" : "Send the Sankalpam details on WhatsApp"}>
                       <WhatsAppIcon className="w-3.5 h-3.5"/>{leadPhone ? "Send to " + (lead || "Rota Lead").split(" ")[0] : "Send"}</button>
                   </div>)}
+                {nextRotaNote(config) && !closedOn(itineraries, nextDateStr) && (
+                  <div className="text-xs md:text-sm font-semibold text-pink-800 bg-pink-50 border border-pink-200 rounded-md px-2 py-1">🌼 {nextRotaNote(config)}</div>)}
               </div>
               {!readOnly && <span className="hidden md:inline text-slate-300 text-xl flex-shrink-0">›</span>}
             </div>
@@ -11586,6 +11591,7 @@ function Settings({ config, upConfig, showToast, allData }) {
             <Field label="Duration (hours)" type="number" value={form.duration} onChange={v=>setForm({...form,duration:Number(v)})}/>
             <Field label="Rota Year"         type="number" value={form.year}     onChange={v=>setForm({...form,year:Number(v)})}/>
           </div>
+          <Field label="Reminder at the end of the Next Rota card and its WhatsApp message (blank = none)" value={nextRotaNote(form)} onChange={v=>setForm({...form,nextRotaNote:v})} placeholder="e.g. Please buy 2 Chrysanthemum flower bunches"/>
           {/* Contact: shown to members on Book Pooja and in booking confirmations */}
           <div className="pt-3 border-t border-slate-100">
             <h3 className="text-sm font-semibold text-slate-700 mb-2">📞 Contact</h3>
