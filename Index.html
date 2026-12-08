@@ -1580,6 +1580,15 @@ function App() {
   const isVolunteer  = userRole === "volunteer";
   const canManage    = isAdmin || isRotaLead;  // can accept/reject/clarify
   const isApproved   = isAdmin || isRotaLead || isSecondary || (currentUser && currentUser.approved !== false);
+  // Bookings accepted or marked paid by Rota Leads reach Sponsorships and Donors through an admin's app
+  useEffect(() => {
+    if (!isAdmin || !generalOffers) return;
+    const r = syncBookingSponsors(sponsorships, generalOffers, sevas, donors);
+    if (!r) return;
+    if (r.donors && r.donors !== donors) upDonors(r.donors);
+    if (r.sponsorships !== sponsorships) upSponsorships(r.sponsorships);
+    if (r.offers !== generalOffers) upGeneralOffers(r.offers);
+  }, [isAdmin, generalOffers, sponsorships, sevas]);
 
   // ── Nav tables per role ────────────────────────────────────────────────────
   // Admin: everything · Rota Lead: Rota + Volunteer · Secondary/Volunteer: Volunteer only
@@ -1589,7 +1598,7 @@ function App() {
   const volunteerTabs = isApproved
     ? ["Temple Schedule","Services","Book Pooja","My Requests","Feedback"]
     : ["Book Pooja","My Requests"];
-  const rotaTabs = ["Rota Calendar","Rota Report","Requests"];
+  const rotaTabs = ["Rota Calendar","Rota Report","Requests","Pooja Bookings"];
   const SUB_TABS = {
     Admin:     ["Dashboard","Master Data","Settings"],
     Rota:      rotaTabs,
@@ -1773,7 +1782,7 @@ function App() {
         <div className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-2 flex gap-1.5 md:gap-0.5 py-2 md:py-0 md:pt-1 md:overflow-x-auto scrollbar-hide">
             {(SUB_TABS[topTab]||[]).map(s => {
-              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Report":"📋","Services":"🙏","Temple Schedule":"🕉️","Feedback":"⭐","Book Pooja":"🪔"};
+              const icons2 = {"Dashboard":"📊","Requests":"📥","My Requests":"📥","Master Data":"🗂️","Settings":"⚙️","Rota Calendar":"📅","Rota Report":"📋","Services":"🙏","Temple Schedule":"🕉️","Feedback":"⭐","Book Pooja":"🪔","Pooja Bookings":"🪔"};
               const badge = s==="Master Data" && pendingSwaps>0 ? pendingSwaps
                           : s==="Requests" && canManage && totalPendingRequests>0 ? totalPendingRequests
                           : s==="My Requests" && (newRequestsForMe+myPendingClarify)>0 ? (newRequestsForMe+myPendingClarify) : 0;
@@ -1805,6 +1814,7 @@ function App() {
         )}
         {subTab==="Dashboard"    && <Dashboard specials={specials} generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries} fbQuestions={fbQuestions} sevas={sevas} standingOrders={standingOrders}/>}
         {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries} sponsorships={sponsorships} rotaSheets={rotaSheets}/>}
+        {subTab==="Pooja Bookings" && canManage && <MDBookings generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors} userName={(currentUser && currentUser.name) || ""} isAdmin={isAdmin}/>}
         {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
         {subTab==="Services"        && <VolunteerServices sevas={sevas} onBook={id => { BOOK_START.serviceId = id; setTab("Book Pooja"); window.scrollTo(0, 0); }}/>}
@@ -6277,7 +6287,9 @@ function revenueRows({ sponsorships = [], rotaSheets = [], hundi = [], standingO
     rows.push({ ...onDay(day), stream:"hundi", kind:"hundi", date:day, donor:"", item:"Hundi", amount:a, source:"Hundi" }); });
   sponsorships.forEach(ar => (ar.donations || []).forEach(d => { const dates = (d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort();
     const date = dates[0] || d.startDate || ""; if (!date) return;
-    if (d.bookingId) return rows.push({ stream:"rota", kind:"booking", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:0, source:"Pooja booking" });
+    if (d.bookingId) return rows.push(d.bookingPaid === "online" && parseFloat(d.amount) > 0
+      ? { ...onDay(date), kind:"service", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:parseFloat(d.amount), source:"Pooja booking (paid online)", serviceId:ar.serviceId || "" }
+      : { stream:"rota", kind:"booking", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:0, source:"Pooja booking" });
     const amt = parseFloat(d.amount) || 0;
     if (!spReceived(d)) return rows.push({ stream:"sponsor", kind:"promised", promised:true, date, donor:(d.donor || "").trim(), item:ar.name, amount:amt, source:"Sponsorship (promised)", budgetLinks:d.budgetLinks || [], areaId:ar.id });
     rows.push({ stream:"sponsor", kind:"sponsor", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:ar.name + (dates.length > 1 ? " · " + dates.length + " days" : ""),
@@ -7127,7 +7139,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas}/>}
       {section==="prasadham"   && <MDPrasadham    prasadham={prasadham} upPrasadham={upPrasadham} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
       {section==="priests"     && <MDPriests      priests={priests} upPriests={upPriests} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
-      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors}/>}
+      {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors} userName={userName}/>}
     </div>
   );
 }
@@ -12458,6 +12470,19 @@ function GiftAidFields({ on, house, postcode, amount, org, disabled, onChange })
 }
 
 const isBooking = o => o && o.type === "booking";
+const BOOK_PAY = { temple: "💵 Cash or card at the temple", online: "🌐 Online (bank transfer)" };
+// The bank details box shown when someone chooses to pay online
+function BankBox({ config = {}, who = "" }) {
+  const b = orgBank(config);
+  return b ? <div className="text-sm bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sky-900 space-y-0.5">
+      <div className="font-bold">🏦 Pay by bank transfer</div>
+      {config.bankAccountName && <div>Account name: <b>{config.bankAccountName}</b></div>}
+      {config.bankName && <div>Bank: {config.bankName}</div>}
+      {config.bankSortCode && <div>Sort code: <b>{config.bankSortCode}</b></div>}
+      {config.bankAccountNo && <div>Account number: <b>{config.bankAccountNo}</b></div>}
+      <div className="text-xs text-sky-700">Reference: {who ? <b>{who}</b> : "your name"} and the pooja date.</div></div>
+    : <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-600">The temple will send you the bank details when it confirms your booking.</div>;
+}
 // The organisation's contact and bank details from Settings, as short lines of text
 const orgContact = c => [c.contactPerson, c.contactPhone, c.contactEmail].filter(Boolean).join(" · ");
 const orgBank = c => c.bankAccountNo ? [c.bankAccountName, c.bankName, c.bankSortCode && "sort code " + c.bankSortCode, "account " + c.bankAccountNo].filter(Boolean).join(", ") : "";
@@ -12470,7 +12495,7 @@ const waNumber = p => { let d = String(p||"").replace(/\D/g,""); if (d.startsWit
 const BOOK_START = { serviceId: null };
 function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], upGeneralOffers, currentUser, config={}, showToast, specials=[], itineraries=[] }) {
   const me = members.find(m => m.id === currentUser.memberId) || {};
-  const blank = { itemKey:"", date:"", occasion:"", occasionOther:"", amount:"", orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"", name: me.name || currentUser.name || "", phone: me.phone || "", email: me.email || "", gothram:"", nakshatram:"", family:[], keep:true, notes:"",
+  const blank = { itemKey:"", payMethod:"", date:"", occasion:"", occasionOther:"", amount:"", orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"", name: me.name || currentUser.name || "", phone: me.phone || "", email: me.email || "", gothram:"", nakshatram:"", family:[], keep:true, notes:"",
     // their saved details: from the donor list, else their last booking that was kept
     ...(() => { const d = donorFind(me.name || currentUser.name || "");
       const last = (generalOffers||[]).filter(o => isBooking(o) && o.memberId === currentUser.memberId && o.keepDetails !== false && (o.gothram || o.nakshatram || cleanFamily(o.family).length)).slice(-1)[0];
@@ -12492,12 +12517,12 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
   const occasion = f.occasion === "Other" ? f.occasionOther.trim() : f.occasion;
   const general = item && item.kind === "general";   // just a donation: date and occasion are optional
   const problem = !item ? "Choose a service" : (!f.date && !general) ? "Choose the date" : (f.date && !isRotaDay(f.date)) ? "Choose a Sunday or special pooja day" : (f.date && f.date < today) ? "The date has passed"
-    : (!occasion && !general) ? "Tell us the occasion" : (general && f.orderGiftAid && !(parseFloat(f.amount) > 0)) ? "Enter the amount for Gift Aid"
+    : (!occasion && !general) ? "Tell us the occasion" : !f.payMethod ? "Choose how you will pay" : (general && f.orderGiftAid && !(parseFloat(f.amount) > 0)) ? "Enter the amount for Gift Aid"
     : !gaOk(general && f.orderGiftAid, f.orderGaHouse, f.orderGaPostcode) ? "Enter your house name or number and a UK postcode for Gift Aid" : !f.name.trim() ? "Enter your name" : (f.phone.replace(/\D/g,"").length < 7) ? "Enter a phone number"
     : !/^\S+@\S+\.\S+$/.test(f.email.trim()) ? "Enter a valid email" : "";
   const send = () => {
     upGeneralOffers([...(generalOffers||[]), { id:uid(), type:"booking", memberId:currentUser.memberId, name:f.name.trim(), phone:f.phone.trim(), email:f.email.trim(),
-      date:f.date || today, occasion: occasion || (general ? "Donation" : ""), item:{ kind:item.kind, id:item.id, name:item.name, charge:item.charge||"" },
+      date:f.date || today, occasion: occasion || (general ? "Donation" : ""), payMethod:f.payMethod, item:{ kind:item.kind, id:item.id, name:item.name, charge:item.charge||"" },
       amount: general && parseFloat(f.amount) > 0 ? parseFloat(f.amount).toFixed(2) : "",
       ...(general && f.orderGiftAid ? { giftAid:true, gaHouse:f.orderGaHouse.trim(), gaPostcode:f.orderGaPostcode.trim().toUpperCase() } : {}),
       gothram:f.gothram.trim(), nakshatram:f.nakshatram.trim(), family:cleanFamily(f.family), keepDetails:f.keep !== false,
@@ -12532,7 +12557,14 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
               <option value="">Choose…</option>
               {items.map(i => <option key={i.key} value={i.key}>{i.name}{i.charge ? " — £"+i.charge : ""}</option>)}
             </select></label>
-          {item && item.charge && <div className="sm:col-span-2 text-sm bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 text-orange-800">Suggested donation: <b>£{item.charge}</b> — paid at the temple on the day.</div>}
+          {item && item.charge && <div className="sm:col-span-2 text-sm bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 text-orange-800">Suggested donation: <b>£{item.charge}</b></div>}
+          {item && <div className="sm:col-span-2 space-y-2">
+            <div className={lbl}>How will you pay? *</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{Object.keys(BOOK_PAY).map(k => <button key={k} type="button" onClick={()=>setF({...f,payMethod:k})}
+              className={"rounded-lg border px-3 py-2 text-sm font-semibold text-left " + (f.payMethod === k ? "bg-orange-500 border-orange-500 text-white" : "bg-white border-slate-200 text-slate-700 hover:bg-orange-50")}>{BOOK_PAY[k]}</button>)}</div>
+            {f.payMethod === "temple" && <div className="text-xs text-slate-500">Pay on the day at the temple, in cash or by card.</div>}
+            {f.payMethod === "online" && <BankBox config={config} who={f.name.trim()}/>}
+          </div>}
           {general && <>
             <label className={lbl}>Amount £ (optional)<input type="number" min="0" step="0.01" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})} placeholder="Any amount" className={ic}/></label>
             <div className="sm:col-span-2"><GiftAidFields on={f.orderGiftAid} house={f.orderGaHouse} postcode={f.orderGaPostcode} amount={f.amount}
@@ -12574,6 +12606,8 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
             <div><b>{item.name}</b>{item.charge ? " — suggested donation £"+item.charge : ""}{general && parseFloat(f.amount) > 0 ? " — £"+parseFloat(f.amount).toFixed(2) : ""}</div>
             <div>{bookingDate(f.date || today)}{occasion ? " · "+occasion : ""}</div>
             {general && f.orderGiftAid && <div className="text-emerald-700">🇬🇧 Gift Aid declared · {f.orderGaHouse}, {f.orderGaPostcode}</div>}
+            <div>Payment: <b>{BOOK_PAY[f.payMethod]}</b></div>
+            {f.payMethod === "online" && <BankBox config={config} who={f.name.trim()}/>}
             <div>{f.name} · {f.phone} · {f.email}</div>
             {(f.gothram || f.nakshatram) && <div>{f.gothram && "Gothram: "+f.gothram}{f.gothram && f.nakshatram && " · "}{f.nakshatram && "Nakshatram: "+f.nakshatram}</div>}
             {familyText(f.family) && <div>Family: {familyText(f.family)}</div>}
@@ -12593,7 +12627,8 @@ function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], up
             <div key={o.id} className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm flex items-start gap-2">
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-slate-700">{o.item.name} · {bookingDate(o.date)}</div>
-                <div className="text-xs text-slate-500">{o.occasion}</div>
+                <div className="text-xs text-slate-500">{o.occasion}{o.payMethod ? " · " + BOOK_PAY[o.payMethod] : ""}</div>
+                {o.payMethod === "online" && o.status !== "declined" && o.status !== "cancelled" && orgBank(config) && <div className="text-xs text-sky-700 mt-0.5">🏦 {orgBank(config)} · reference: {o.name}</div>}
                 {o.adminNote && <div className="text-xs text-slate-600 mt-0.5">Temple: {o.adminNote}</div>}
               </div>
               <span className={"text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap "+(STATUS[o.status]||STATUS.pending)[1]}>{(STATUS[o.status]||STATUS.pending)[0]}</span>
@@ -12639,6 +12674,18 @@ function syncBookingSponsors(sponsorships, offers, sevas, donors) {
       }
       offs = offs.map(x => x.id === o.id ? { ...x, sponsorLinked: true } : x);
       changed = true;
+    } else if (o.status === "accepted" && has(o.id)) {
+      // paid online = income on that entry; paid at the temple is counted on the Rota Report
+      const pd = o.paid || null;
+      list = list.map(a => ({ ...a, donations: (a.donations || []).map(d => {
+        if (d.bookingId !== o.id) return d;
+        const want = pd ? { bookingPaid: pd.method, amount: pd.method === "online" ? pd.amount : "0.00", pay: pd.method === "online" ? "online" : "cash", payStatus: "received", receivedOn: pd.on || "", receivedBy: pd.by || "" }
+                        : { amount: "0.00" };
+        const same = Object.keys(want).every(k => (d[k] || "") === (want[k] || "")) && (pd || !d.bookingPaid);
+        if (same) return d;
+        changed = true;
+        const { bookingPaid: _b, ...rest } = d;
+        return pd ? { ...d, ...want } : { ...rest, ...want }; }) }));
     } else if (o.status !== "accepted" && o.status !== "pending" && has(o.id)) {
       list = list.map(a => ({ ...a, donations: (a.donations||[]).filter(d => d.bookingId !== o.id) }));
       changed = true;
@@ -12647,7 +12694,19 @@ function syncBookingSponsors(sponsorships, offers, sevas, donors) {
   return changed ? { sponsorships: list, offers: offs, donors: dn } : null;
 }
 
-function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, sponsorships=[], upSponsorships, sevas=[], donors, upDonors }) {
+function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, sponsorships=[], upSponsorships, sevas=[], donors, upDonors, userName="", isAdmin=true }) {
+  if (!isAdmin) { upSponsorships = null; upDonors = null; }
+  const [payFor, setPayFor] = useState(null);     // { id, method, amount }
+  const markPaid = (o, pay) => {
+    const paid = pay ? { method: pay.method, amount: (parseFloat(pay.amount) || 0).toFixed(2), on: localDay(new Date()), by: userName } : null;
+    if (pay && pay.method === "online" && !(parseFloat(pay.amount) > 0)) return showToast("Enter the amount received", "error");
+    upGeneralOffers((generalOffers||[]).map(x => x.id === o.id ? (paid ? { ...x, paid } : (({ paid: _p, ...rest }) => rest)(x)) : x));
+    if (upSponsorships) upSponsorships(sponsorships.map(a => ({ ...a, donations: (a.donations || []).map(d => d.bookingId !== o.id ? d
+      : paid ? { ...d, bookingPaid: paid.method, amount: paid.amount, pay: paid.method === "online" ? "online" : "cash", payStatus: "received", receivedOn: paid.on, receivedBy: paid.by }
+      : (({ bookingPaid: _b, ...rest }) => ({ ...rest, amount: "0.00" }))(d)) })));
+    setPayFor(null);
+    showToast(!paid ? "Back to not paid" : paid.method === "online" ? "Paid online — £" + paid.amount + " counted as income" : "Paid at the temple — counted in that day's Rota Report");
+  };
   // Keep the sponsorships in step with the bookings while this screen is open
   useEffect(() => {
     if (!upSponsorships) return;
@@ -12666,13 +12725,13 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
   const setStatus = (o, status) => {
     upGeneralOffers((generalOffers||[]).map(x => x.id === o.id ? { ...x, status, adminNote: note.trim(), resolvedAt: new Date().toISOString() } : x));
     setNoteFor(null); setNote("");
-    showToast(status === "accepted" ? "Booking accepted and added to Sponsorships — confirm with them on WhatsApp" : "Booking declined");
+    showToast(status === "accepted" ? (upSponsorships ? "Booking accepted and added to Sponsorships" : "Booking accepted") + " — confirm with them on WhatsApp" : "Booking declined");
   };
   const waText = o => o.status === "declined"
     ? "🙏 Namaste " + o.name + ", thank you for your booking request at " + org + " for " + o.item.name + " on " + bookingDate(o.date) + ". Unfortunately we can't accommodate it" + (o.adminNote ? ": " + o.adminNote : ".") + " Please contact us to arrange another date."
     : "🙏 Namaste " + o.name + ", your booking at " + org + " is confirmed: " + o.item.name + " on " + bookingDate(o.date) + " (" + o.occasion + ")."
-      + (o.item.charge ? " Suggested donation £" + o.item.charge + (orgBank(config) ? ", at the temple or online." : ", paid at the temple.") : "") + (o.adminNote ? " " + o.adminNote.trim().replace(/([^.!?])$/, "$1.") : "")
-      + (orgBank(config) ? " To donate online: " + orgBank(config) + " (reference: " + o.name + ")." : "")
+      + (o.item.charge ? " Suggested donation £" + o.item.charge + (o.payMethod === "temple" ? ", paid at the temple (cash or card)." : o.payMethod === "online" ? ", by bank transfer." : orgBank(config) ? ", at the temple or online." : ", paid at the temple.") : "") + (o.adminNote ? " " + o.adminNote.trim().replace(/([^.!?])$/, "$1.") : "")
+      + (orgBank(config) && o.payMethod !== "temple" ? " Bank details: " + orgBank(config) + " (reference: " + o.name + ", " + bookingDate(o.date) + ")." : "")
       + (orgContact(config) ? " Questions: " + orgContact(config) + "." : "") + " We look forward to seeing you.";
   const STATUS = { pending:"bg-amber-100 text-amber-700", accepted:"bg-emerald-100 text-emerald-700", declined:"bg-red-100 text-red-600", cancelled:"bg-slate-100 text-slate-500" };
   const LABEL = { pending:"Pending", accepted:"Accepted", declined:"Declined", cancelled:"Cancelled by them" };
@@ -12682,7 +12741,7 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
         <h2 className="text-lg font-bold text-slate-800 flex-1">🪔 Pooja bookings</h2>
         {[["pending","Pending"],["accepted","Accepted"],["declined","Declined"],["all","All"]].map(([k, l]) => (
           <button key={k} onClick={()=>setFilter(k)} className={"text-xs px-3 py-1.5 rounded-full font-semibold border "+(filter===k?"bg-indigo-600 text-white border-indigo-600":"bg-white text-slate-600 border-slate-200")}>
-            {l} {k !== "all" && <span className="opacity-75">({all.filter(o=>o.status===k).length})</span>}</button>
+            {l} {k !== "all" && <span className="opacity-75">({all.filter(o=>o.status===k).length}{k === "accepted" && all.some(o=>o.status==="accepted" && !o.paid) ? " · " + all.filter(o=>o.status==="accepted" && !o.paid).length + " unpaid" : ""})</span>}</button>
         ))}
       </div>
       {shown.length === 0 ? <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">No {filter === "all" ? "" : LABEL[filter].toLowerCase()+" "}bookings.</div> : shown.map(o => (
@@ -12692,7 +12751,11 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
               <div className="font-bold text-slate-800">{o.item.name}{o.item.charge ? <span className="font-normal text-slate-500"> · £{o.item.charge}</span> : ""}{o.amount ? <span className="font-normal text-slate-500"> · £{o.amount}</span> : ""}</div>
               {o.giftAid && <div className="text-xs text-emerald-700 font-semibold">🇬🇧 Gift Aid declared · {o.gaHouse}, {o.gaPostcode}</div>}
               <div className="text-sm text-slate-600">{bookingDate(o.date)} · {o.occasion}</div>
+              {o.payMethod && <div className={"text-xs font-semibold " + (o.payMethod === "online" ? "text-sky-700" : "text-slate-600")}>{BOOK_PAY[o.payMethod]}</div>}
             </div>
+            {o.status === "accepted" && (o.paid
+              ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700" title={(o.paid.on ? shortDay(o.paid.on) : "") + (o.paid.by ? " · " + o.paid.by : "")}>✅ Paid {o.paid.method === "online" ? "online £" + o.paid.amount : "at temple"}</span>
+              : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">⏳ Not paid yet</span>)}
             <span className={"text-xs font-semibold px-2 py-0.5 rounded-full "+STATUS[o.status]}>{LABEL[o.status]}</span>
           </div>
           <div className="text-sm text-slate-600">{o.name} · <a href={"tel:"+o.phone} className="text-indigo-600">{o.phone}</a> · <a href={"mailto:"+o.email} className="text-indigo-600">{o.email}</a></div>
@@ -12701,6 +12764,17 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
           {(o.gothram || o.nakshatram || familyText(o.family)) && <div className="text-[11px] text-slate-400">{o.keepDetails === false ? "Sankalpam details for this booking only" : "Sankalpam details kept with the donor when accepted"}</div>}
           {o.notes && <div className="text-xs text-slate-500 italic">"{o.notes}"</div>}
           {o.adminNote && o.status !== "pending" && <div className="text-xs text-slate-600">Your note: {o.adminNote}</div>}
+          {payFor && payFor.id === o.id && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2 space-y-2">
+              <div className="flex rounded-md border border-emerald-300 overflow-hidden text-xs font-semibold">
+                {[["temple","💵 At the temple (cash/card)"],["online","🌐 Online — seen in the bank"]].map(([k, l], i) => <button key={k} onClick={()=>setPayFor({ ...payFor, method:k })}
+                  className={"flex-1 px-2 py-1.5 " + (i ? "border-l border-emerald-300 " : "") + (payFor.method === k ? "bg-emerald-600 text-white" : "bg-white text-slate-700")}>{l}</button>)}</div>
+              {payFor.method === "online"
+                ? <label className="flex items-center gap-2 text-xs text-slate-600">Amount received £<input type="number" min="0" step="0.01" value={payFor.amount} onChange={e=>setPayFor({ ...payFor, amount:e.target.value })} className="w-28 border border-slate-300 rounded-md px-2 py-1 text-sm"/></label>
+                : <p className="text-[11px] text-slate-600">Money paid at the temple is entered on that day's Rota Report (donation book), so it is counted there — this just marks the booking paid.</p>}
+              <div className="flex gap-2"><button onClick={()=>markPaid(o, payFor)} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold">Save — paid</button>
+                <button onClick={()=>setPayFor(null)} className="text-xs text-slate-500">Cancel</button></div>
+            </div>)}
           {noteFor && noteFor.id === o.id ? (
             <div className="flex gap-2 flex-wrap">
               <input value={note} onChange={e=>setNote(e.target.value)} autoFocus placeholder={noteFor.action === "accepted" ? "Note for them (optional), e.g. arrive by 6pm" : "Reason (shown to them)"}
@@ -12714,6 +12788,9 @@ function MDBookings({ generalOffers=[], upGeneralOffers, config={}, showToast, s
                 <button onClick={()=>{ setNoteFor({ id:o.id, action:"accepted" }); setNote(""); }} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold">✓ Accept</button>
                 <button onClick={()=>{ setNoteFor({ id:o.id, action:"declined" }); setNote(""); }} className="text-xs bg-red-50 border border-red-200 text-red-600 px-3 py-1.5 rounded-lg font-semibold">Decline</button>
               </>}
+              {o.status === "accepted" && !o.paid && !(payFor && payFor.id === o.id) && <button onClick={()=>setPayFor({ id:o.id, method:o.payMethod || "temple", amount:o.item.charge || "" })}
+                className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold">✓ Mark paid</button>}
+              {o.status === "accepted" && o.paid && <button onClick={()=>markPaid(o, null)} className="text-xs text-slate-500 underline">Undo paid</button>}
               {(o.status === "accepted" || o.status === "declined") && (
                 <a href={"https://wa.me/" + waNumber(o.phone) + "?text=" + encodeURIComponent(waText(o))} target="_blank" rel="noopener"
                   className="text-xs bg-[#25D366] hover:bg-[#1EBE5A] text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5"><WhatsAppIcon className="w-4 h-4"/> Send on WhatsApp</a>
