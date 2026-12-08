@@ -2401,9 +2401,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
                   if (priestName)        lines.push("🔔 Priest: "+priestName);
                   if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
-                  if (prasCollect)       lines.push("📦 Prasadham collected by: "+prasCollect);
-                  if (bagAt)             lines.push("👜 Temple bag at: "+bagAt);
-                  if (itemsBy)           lines.push("🛍 Pooja items collection: "+itemsBy);
+                  if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
+                  if (bagAt)             lines.push("👜 Temple Bag At: "+bagAt);
+                  if (itemsBy)           lines.push("🛍 Pooja items to be collected by: "+itemsBy);
                   if (bookedSponsors.length>0) {
                     lines.push("");
                     lines.push("🤝 Sponsors");
@@ -2462,9 +2462,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                       : <span className="text-slate-400">None booked</span>],
                     priestName && ["🔔", "Priest", "Priest", <span className="font-semibold text-indigo-700">{priestName}</span>],
                     prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
-                    prasCollect && ["📦", "Collected by", "Prasadham collected by", <span className="font-semibold text-slate-700">{prasCollect}</span>],
-                    bagAt && ["👜", "Temple bag", "Temple bag at", <span className="font-semibold text-slate-700">{bagAt}</span>],
-                    itemsBy && ["🛍", "Pooja items", "Pooja items collection", <span className="font-semibold text-slate-700">{itemsBy}</span>],
+                    prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
+                    bagAt && ["👜", "Temple Bag At", "Temple Bag At", <span className="font-semibold text-slate-700">{bagAt}</span>],
+                    itemsBy && ["🛍", "Pooja items by", "Pooja items to be collected by", <span className="font-semibold text-slate-700">{itemsBy}</span>],
                   ].filter(Boolean).map(([ic, short, long, val]) => (
                     <React.Fragment key={long}>
                       <span className="text-slate-400 text-[11px] md:text-xs font-medium whitespace-nowrap md:hidden">{ic} {short}</span>
