@@ -6084,12 +6084,14 @@ function FamilyRows({ family = [], onChange, ic }) {
 // a sponsorship linked to a budget on its form counts there.
 const REVENUE_STREAMS = [
   { key:"so",       icon:"🏦", label:"Monthly standing orders", short:"Standing order", where:"Finance → Monthly standing orders" },
-  { key:"rota",     icon:"📋", label:"Weekly rota",             short:"Weekly rota",    where:"Archana, donations and hundi on the Rota Report" },
-  { key:"occasion", icon:"🪔", label:"Big & special occasions", short:"Occasion",       where:"Rota Reports on special occasion days" },
   { key:"sponsor",  icon:"🤝", label:"Sponsorships",            short:"Sponsorship",    where:"Temple Admin → Sponsorships" },
+  { key:"rota",     icon:"📋", label:"Weekly rota",             short:"Weekly rota",    where:"Archana and donations on the Rota Report" },
+  { key:"hundi",    icon:"🏺", label:"Hundi",                   short:"Hundi",          where:"Hundi counts and Rota Report hundi" },
+  { key:"giftaid",  icon:"🇬🇧", label:"Gift Aid",               short:"Gift Aid",       where:"25% claim on gift-aided Rota Report donations" },
+  { key:"occasion", icon:"🪔", label:"Big & special occasions", short:"Occasion",       where:"Rota Reports on special occasion days" },
 ];
 const streamOf = k => REVENUE_STREAMS.find(s => s.key === k) || REVENUE_STREAMS[1];
-const streamCat = (config, k) => { const v = ((config || {}).revenueStreams || {})[k]; return v === undefined ? SERVICE_BUDGET_DEFAULT : v; };
+const streamCat = (config, k) => { const v = ((config || {}).revenueStreams || {})[k]; return v === undefined ? (k === "hundi" || k === "giftaid" ? streamCat(config, "rota") : SERVICE_BUDGET_DEFAULT) : v; };
 // The special occasion on a day ("YYYY-MM-DD"), if there is one
 const occasionOn = (day, specials) => (specials || []).find(sp => sp && sp.date && localDay(sp.date) === day) || null;
 const STREAM_BADGE = { so:"bg-emerald-50 text-emerald-700 border-emerald-200", rota:"bg-indigo-50 text-indigo-700 border-indigo-200",
@@ -6109,11 +6111,12 @@ function revenueRows({ sponsorships = [], rotaSheets = [], hundi = [], standingO
     if (at) rows.push({ ...on, kind:"archana", date:day, donor:"", item:"Archana", amount:at, source:"Rota Report" });
     ((sh.donationBook || {}).donors || []).forEach(dn => { const a = parseFloat(dn.amount) || 0; if (!a) return;
       rows.push({ ...on, kind:dn.serviceId ? "service" : "donation", date:dn.date || day, donor:(dn.name || "").trim(), contact:dn.contact || "",
-        item:dn.serviceId ? (dn.purpose || "Service") : "Donation" + (dn.purpose && dn.purpose !== "General" ? " · " + dn.purpose : ""), amount:a, source:"Rota Report", serviceId:dn.serviceId || "" }); });
+        item:dn.serviceId ? (dn.purpose || "Service") : "Donation" + (dn.purpose && dn.purpose !== "General" ? " · " + dn.purpose : ""), amount:a, source:"Rota Report", serviceId:dn.serviceId || "" });
+      if (dn.giftAid) rows.push({ ...on, stream:"giftaid", kind:"giftaid", date:dn.date || day, donor:"", item:"Gift Aid claim · " + (dn.name || "").trim(), amount:Math.round(a * 25) / 100, source:"Gift Aid (HMRC)" }); });
     const oh = parseFloat((sh.hundi || {}).amount || 0);
-    if (oh) rows.push({ ...on, kind:"hundi", date:day, donor:"", item:"Hundi", amount:oh, source:"Hundi" }); });
+    if (oh) rows.push({ ...on, stream:"hundi", kind:"hundi", date:day, donor:"", item:"Hundi", amount:oh, source:"Hundi" }); });
   hundi.forEach(h => { const a = parseFloat(h.amount) || 0; if (!a || !h.date) return; const day = String(h.date).slice(0, 10);
-    rows.push({ ...onDay(day), kind:"hundi", date:day, donor:"", item:"Hundi", amount:a, source:"Hundi" }); });
+    rows.push({ ...onDay(day), stream:"hundi", kind:"hundi", date:day, donor:"", item:"Hundi", amount:a, source:"Hundi" }); });
   sponsorships.forEach(ar => (ar.donations || []).forEach(d => { const dates = (d.rotaDates && d.rotaDates.length ? d.rotaDates : sponsorDates(d)).slice().sort();
     const date = dates[0] || d.startDate || ""; if (!date) return;
     if (d.bookingId) return rows.push({ stream:"rota", kind:"booking", date, donor:(d.donor || "").trim(), contact:d.contact || "", item:"Pooja booking · " + ar.name, amount:0, source:"Pooja booking" });
@@ -6151,7 +6154,7 @@ function RevenueStreamsPanel({ config = {}, upConfig, rows = [], budgets = [], s
         </div>
         <select value={year} onChange={e => setYear(parseInt(e.target.value))} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white">{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
         {REVENUE_STREAMS.map(s => { const rs = inYear.filter(r => r.stream === s.key), amt = rs.reduce((t, r) => t + r.amount, 0);
           const people = new Set(rs.filter(r => r.donor).map(r => donorKeyOf(r.donor))).size, cat = streamCat(config, s.key);
           const missing = cat && yb && !(yb.lines || []).some(l => l.cat === cat);
@@ -7031,7 +7034,7 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
   const by = {};
   const put = (budgetId, lineId, row) => {
     const f = by[budgetId] = by[budgetId] || { total:0, rows:[], lines:{} };
-    f.total += row.amount; f.rows.push({ ...row, lineId: lineId || "" });
+    f.total += row.amount; f.rows.push({ ...row, lineId: lineId || "" }); if (row.expected) f.expected = (f.expected || 0) + row.amount;
     if (lineId) f.lines[lineId] = (f.lines[lineId] || 0) + row.amount;
   };
   const lineOf = (b, cat) => cat ? (b.lines || []).find(l => l.cat === cat) : null;
@@ -7056,6 +7059,12 @@ function budgetFunding(sponsorships = [], budgets = [], rotaSheets = [], sevas =
     const cat = r.kind === "service" ? serviceBudgetCat(sevas.find(x => x.id === r.serviceId)) : streamCat(config, r.stream);
     place(row, cat, r.specialKey);
   });
+  // Standing orders carry on: the months still to come count now towards that year's running-costs budget, as expected money
+  const nowYm = localDay(new Date()).slice(0, 7), soCat = streamCat(config, "so");
+  if (soCat) budgets.filter(b => b.kind === "yearly" && b.year + "-12" > nowYm).forEach(b => standingOrders.forEach(o => {
+    let n = 0; for (let m = 1; m <= 12; m++) { const ym = b.year + "-" + String(m).padStart(2, "0"); if (ym > nowYm && soActive(o, ym)) n++; }
+    if (n) place({ donor:o.name, item:"Expected · " + n + " month" + (n === 1 ? "" : "s") + " × " + gbpRate(soAmt(o)), amount:n * soAmt(o), source:"Standing order (expected)", stream:"so", first:b.year + "-01-01", expected:true }, soCat, "");
+  }));
   return by;
 }
 const lineName = l => l.label || l.cat;
@@ -7327,6 +7336,7 @@ function BudgetsPanel({ budgets = [], upBudgets, sponsorships = [], upSponsorshi
           {tile("Received", money(got), pc(got, cost), "bg-emerald-50")}
           {tile(left > 0 ? "Difference" : left < 0 ? "Over budget" : "Fully met", money(Math.abs(left)), pc(Math.abs(left), cost), left > 0 ? "bg-red-50" : "bg-emerald-50")}
         </div>
+        {fd.expected > 0 && <div className="text-[11px] text-indigo-700 bg-indigo-50 rounded-lg px-2.5 py-1.5">🏦 Received includes <b>{money(fd.expected)}</b> expected from standing orders for the months still to come.</div>}
         <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={"h-full " + (got >= cost ? "bg-emerald-500" : "bg-amber-500")} style={{ width: (cost > 0 ? Math.min(100, got / cost * 100) : 0) + "%" }}/></div>
 
         {untied.length > 0 && <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-xs space-y-1.5">
@@ -7433,11 +7443,10 @@ function GiftAidPanel({ sheets, bookings=[] }) {
     a.download = "gift-aid-donations.csv"; a.click();
   };
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+    <FinFold title="🇬🇧 Gift Aid report" sub={rows.length + " donation" + (rows.length !== 1 ? "s" : "") + " · £" + total.toFixed(2)} right={"Claim £" + (total * 0.25).toFixed(2)}>
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">🇬🇧 Gift Aid report</h3>
-          <p className="text-xs text-slate-400 mt-0.5">Every donation with a Gift Aid declaration in this period. The claim is 25% of the total.</p>
+          <p className="text-xs text-slate-400">Every donation with a Gift Aid declaration in this period. The claim is 25% of the total.</p>
           {all.some(d => d.booking) && <label className="flex items-center gap-1.5 text-xs text-slate-600 mt-1">
             <input type="checkbox" checked={withBookings} onChange={e=>setWithBookings(e.target.checked)}/> Include Book Pooja donations (check the money arrived first)</label>}
         </div>
@@ -7450,7 +7459,7 @@ function GiftAidPanel({ sheets, bookings=[] }) {
           <tbody>{all.map((d, i) => <tr key={i} className={"border-b border-slate-50 "+(d.booking && !withBookings ? "text-slate-400" : "")}><td className="py-1.5 whitespace-nowrap">{ddmmyy(d.sheetDate)}</td><td>{d.name}</td><td>{d.gaHouse}</td><td>{d.gaPostcode}</td><td className="whitespace-nowrap">{d.source}</td><td className="text-right font-semibold">{parseFloat(d.amount||0).toFixed(2)}</td></tr>)}</tbody>
         </table></div>
       )}
-    </div>
+    </FinFold>
   );
 }
 
@@ -7472,13 +7481,9 @@ function HundiCollections({ hundi, upHundi, showToast, shown }) {
   const list = shown.slice().sort((a, b) => b.date.localeCompare(a.date));
   const total = shown.reduce((t, h) => t + parseFloat(h.amount || 0), 0);
   return (
-    <div className="bg-white rounded-2xl border border-emerald-200 shadow-sm p-5 space-y-3">
+    <FinFold title="🏺 Hundi collections" sub={shown.length + " count" + (shown.length === 1 ? "" : "s") + " shown"} right={"£" + total.toFixed(2)} border="border-emerald-200">
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex-1">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">🏺 Hundi collections</h3>
-          <p className="text-xs text-slate-400 mt-0.5">Cash from the hundi, counted now and then. Each count is added to income and the balance sheet.</p>
-        </div>
-        <div className="text-right"><div className="text-xs text-slate-400">Total shown</div><div className="text-lg font-black text-emerald-700">£{total.toFixed(2)}</div></div>
+        <p className="flex-1 text-xs text-slate-400">Cash from the hundi, counted now and then. Each count is added to income and the balance sheet.</p>
         {!form && <button onClick={()=>setForm(blank)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold">+ Add hundi count</button>}
       </div>
       {form && (
@@ -7512,6 +7517,22 @@ function HundiCollections({ hundi, upHundi, showToast, shown }) {
           ))}
         </div>
       )}
+    </FinFold>
+  );
+}
+
+// A Finance box that opens and closes (closed at start)
+function FinFold({ title, sub, right, border = "border-slate-200", children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={"bg-white rounded-2xl border shadow-sm " + border}>
+      <button onClick={()=>setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-3 text-left">
+        <span className={"text-slate-400 text-xs transition-transform " + (open ? "rotate-90" : "")}>▶</span>
+        <span className="flex-1 min-w-0"><span className="block text-xs font-bold text-slate-500 uppercase tracking-wider">{title}</span>
+          {sub && <span className="block text-[11px] text-slate-400">{sub}</span>}</span>
+        {right != null && <span className="text-sm font-black text-slate-700 whitespace-nowrap">{right}</span>}
+      </button>
+      {open && <div className="px-4 pb-4 space-y-3">{children}</div>}
     </div>
   );
 }
@@ -7596,10 +7617,9 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
       {budgetPanel}
 
       {/* Month filter */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
+      <FinFold title={<>💷 Rota Report income &amp; expenses</>} sub={(filterMonth === "all" ? "All time" : (months.find(function(m){ return m.key === filterMonth; }) || {}).label) + " · income " + fmt(totalIncome) + " · expenses " + fmt(totalExpenses)} right={fmt(netRevenue)}>
         <div>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">💷 Rota Report income &amp; expenses</h3>
-          <p className="text-xs text-slate-400 mt-0.5">From closed Rota Reports and hundi counts. Pick a month to see only that month here and in the tables below.</p>
+          <p className="text-xs text-slate-400">From closed Rota Reports and hundi counts. Pick a month to see only that month here and in the tables below.</p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <span className="text-xs font-semibold text-slate-500 mr-1">Show month:</span>
@@ -7637,11 +7657,10 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
           <div className="flex justify-between text-xs"><span className="text-slate-500">🪣 Hundi</span><span className="font-bold">{fmt(totalHundi)}</span></div>
         </div>
       </div>
-      </div>
+      </FinFold>
 
       {/* Payment method breakdown */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4">💳 By Payment Method</h3>
+      <FinFold title="💳 By Payment Method" sub="Cash, card and online" right={fmt(totalIncome)}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -7685,15 +7704,11 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
             </tbody>
           </table>
         </div>
-      </div>
+      </FinFold>
 
       {/* Balance sheet ledger */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">📒 Balance Sheet — Session by Session</h3>
-          <span className="text-xs text-slate-400">{sorted.length} sessions{hundiShown.length ? " · "+hundiShown.length+" hundi counts" : ""}</span>
-        </div>
-        <div className="overflow-x-auto">
+      <FinFold title="📒 Balance Sheet — Session by Session" sub={sorted.length + " sessions" + (hundiShown.length ? " · " + hundiShown.length + " hundi counts" : "")} right={fmt(netRevenue)}>
+        <div className="overflow-x-auto -mx-4">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
@@ -7769,7 +7784,7 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
             </tbody>
           </table>
         </div>
-      </div>
+      </FinFold>
       {hundiPanel}
       <GiftAidPanel sheets={sorted} bookings={(generalOffers||[]).filter(function(o){ return isBooking(o) && (filterMonth==="all" || (o.date||"").slice(0,7)===filterMonth); })}/>
 
