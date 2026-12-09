@@ -153,6 +153,7 @@ function ActiveUsers({ users, scope="admin" }) {
 
 // ─── Change my PIN (opened from the user chip) ──────────────────────────────
 // ── Admin lock (Rota only mode) ──
+const POWERED_BY = "Powered by Ramkey Solutions Ltd, U.K.";
 const ADMIN_IDLE_MS = 2 * 60 * 1000;
 const SIGNOUT_IDLE_MS = 10 * 60 * 1000;   // everyone: signed out after 10 minutes without use
 function AdminModeChooser({ name, onPick }) {
@@ -1908,6 +1909,7 @@ function App() {
         {subTab==="Settings"     && <Settings config={config} upConfig={upConfig} showToast={showToast}
     allData={{config,activities,members,rotas,specials,registers,regEntries,rotaSheets,generalOffers,cashInHand,sevas,sponsorships,inventory,itineraries,prasadham,priests,hundi,budgets,fbQuestions,donors,poster,standingOrders}}/>}
       </main>
+      <footer className="text-center text-[11px] text-slate-400 py-4">{POWERED_BY}</footer>
 
       {/* ── Mobile bottom nav — hidden on desktop ── */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-slate-200 shadow-lg safe-area-bottom">
@@ -2371,6 +2373,7 @@ function AuthScreen({ authMode, setAuthMode, members, upMembers, config, onLogin
         )}
 
       </div>
+      <div className="mt-6 text-center text-[11px] text-indigo-200/70">{POWERED_BY}</div>
     </div>
   );
 }
@@ -7274,7 +7277,7 @@ function printTableReport({ title, subtitle, config = {}, head, rows, stats = []
     else h += "<div class='cont'>" + org + " — " + esc(title) + " (continued)</div>";
     h += "<table>" + thead + "<tbody>" + (pg.map(row).join("") || "<tr><td colspan='" + head.length + "' class='c'>Nothing to show</td></tr>") + "</tbody></table>";
     if (i === pages.length - 1 && note) h += "<div class='note'>" + note + "</div>";
-    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
+    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span>" + POWERED_BY + "</span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
   });
   h += "<button class='noprint' onclick='window.print()' style='position:fixed;bottom:16px;right:16px;background:#3730a3;color:#fff;border:0;padding:8px 20px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer'>Print / Save as PDF</button>"
     + "<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>";
@@ -8911,7 +8914,7 @@ function printRotaSchedule(year, opts = {}) {
     h += "<table>" + head + "<tbody>" + (pg.join("") || "<tr><td colspan='6' class='c'>No rota weeks for " + year + "</td></tr>") + "</tbody></table>";
     if (i === pages.length - 1) h += "<div class='key'><span class='ok'>Confirmed</span><span class='tbc'>TBC — To be confirmed</span><span style='background:#475569;color:#fff'>Done — Rota Completed</span><span>★ Special occasion</span></div>"
       + "<div class='swapnote'>🔁 <b>Need to swap your week?</b> Log in to the app" + (appUrl ? " (" + esc(appUrl) + ")" : "") + " and request a swap from <b>Volunteer → My Requests</b>." + (orgContact(config) ? " Questions: " + esc(orgContact(config)) + "." : "") + "</div>";
-    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
+    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span>" + POWERED_BY + "</span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
   });
   if (opts.htmlOnly) return h + "</body></html>";
   h += "<button class='noprint' onclick='window.print()' style='position:fixed;bottom:16px;right:16px;background:#3730a3;color:#fff;border:0;padding:8px 20px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer'>Print / Save as PDF</button>"
@@ -9697,7 +9700,8 @@ function printRotaSheet(s, { config = {}, rotaSheets = [], sponsorships = [], ht
     + [["To buy", s.toBuy], ["Notes", s.notes]].map(([l, v]) => "<div class='box'><div class='l'>" + l + "</div><div class='tx'>" + dash(v) + "</div></div>").join("") + "</div>";
   h += "<div class='grid' style='grid-template-columns:1.6fr 1fr 1fr'><div class='box'><div class='l'>Rota Lead signature — " + dash(s.rotaLead) + "</div><div style='height:28px;overflow:hidden'>" + sig + "</div></div>"
     + "<div class='box'><div class='l'>Head count</div><div class='v' style='font-size:12.5px'>" + dash(s.headcount || s.headCount) + "</div></div>"
-    + "<div class='box'><div class='l'>Printed</div><div class='v'>" + new Date().toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + "</div></div></div>";
+    + "<div class='box'><div class='l'>Printed</div><div class='v'>" + new Date().toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + "</div></div></div>"
+    + "<div style='text-align:center;font-size:9px;color:#64748b;margin-top:6px'>" + POWERED_BY + "</div>";
 
   h += "</div>";
   h = h.replace(/font-size:(\d+(?:\.\d+)?)px/g, "font-size:calc($1px * var(--k,1))");   // one scale for every font
