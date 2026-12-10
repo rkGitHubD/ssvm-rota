@@ -1708,7 +1708,7 @@ function App() {
       return !ownerId && (!interest || interest.memberId !== currentUser.memberId);
     }).length;
     return s + hwCount;
-  }, 0) + myUnagreedWeeks(rotas, allSlots, currentUser.memberId).length : 0;
+  }, 0) + myUnagreedWeeks(rotas, allSlots, currentUser.memberId).filter(w => !swapPending(generalOffers, currentUser.memberId, w.slot.key, w.role)).length : 0;
 
   // Clarify count: how many of my responses need attention
   const myPendingClarify = currentUser ? Object.values(rotas).reduce((s,r) =>
@@ -3657,6 +3657,8 @@ function myUnagreedWeeks(rotas, allSlots, me) {
             (r.secondary||[]).includes(me) && r.secondaryConfirmed === false ? { slot:s, role:"secondary" } : null].filter(Boolean);
   });
 }
+const swapPending = (offers, me, slotKey, role) => (offers||[]).some(o => o && o.type === "swap" && o.status === "pending"
+  && o.memberId === me && o.slotKey === slotKey && o.role === role);
 // A card with a header that shows or hides its contents; starts closed.
 // alert = red badge (things needing action), total = grey count.
 function Fold({ icon, title, alert=0, total=0, children }) {
@@ -3675,9 +3677,22 @@ function Fold({ icon, title, alert=0, total=0, children }) {
   );
 }
 
-function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast }) {
-  const weeks = myUnagreedWeeks(rotas, allSlots, currentUser.memberId);
+function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast, generalOffers=[], upGeneralOffers }) {
+  const [asking, setAsking] = useState("");   // slotKey|role of the week being sent for a swap
+  const [note, setNote]     = useState("");
+  const me = currentUser.memberId;
+  const weeks = myUnagreedWeeks(rotas, allSlots, me);
   if (!weeks.length) return null;
+  const isSent = w => swapPending(generalOffers, me, w.slot.key, w.role);
+  const open = weeks.filter(w => !isSent(w));
+  const askSwap = w => {
+    if (!upGeneralOffers) return;
+    if (isSent(w)) return showToast("A swap is already requested for that week","error");
+    upGeneralOffers([...(generalOffers||[]), { id:uid(), type:"swap", memberId:me, name:currentUser.name, slotKey:w.slot.key, role:w.role,
+      withId:"", withSlotKey:"", note:note.trim(), status:"pending", createdAt:new Date().toISOString() }]);
+    setAsking(""); setNote("");
+    showToast("Swap request sent to the admin");
+  };
   const agree = list => {
     const next = { ...rotas };
     list.forEach(w => { next[w.slot.key] = { ...next[w.slot.key], [w.role === "lead" ? "leadConfirmed" : "secondaryConfirmed"]: true }; });
@@ -3685,23 +3700,39 @@ function AgreeMyWeeks({ rotas, upRotas, allSlots, currentUser, showToast }) {
     showToast("Thank you — " + list.length + " week" + (list.length > 1 ? "s" : "") + " confirmed");
   };
   return (
-    <Fold icon="🗓" title="Please confirm your rota weeks" alert={weeks.length}>
+    <Fold icon="🗓" title="Please confirm your rota weeks" alert={open.length} total={open.length ? 0 : weeks.length}>
     <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
       <div className="flex items-start gap-3">
         <span className="text-2xl">🗓</span>
         <div className="flex-1">
           <h3 className="font-bold text-amber-800 text-sm">Please confirm your rota weeks</h3>
-          <p className="text-xs text-amber-700 mt-0.5">You've been given these weeks. Agree to each one, or ask for a swap below if you can't make it.</p>
+          <p className="text-xs text-amber-700 mt-0.5">You've been given these weeks. Agree to each one, or tap 🔁 Swap required if you can't make it — the admin will arrange it.</p>
         </div>
-        {weeks.length > 1 && <button onClick={()=>agree(weeks)} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold whitespace-nowrap">✓ Agree to all</button>}
+        {open.length > 1 && <button onClick={()=>agree(open)} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold whitespace-nowrap">✓ Agree to all</button>}
       </div>
       <div className="divide-y divide-amber-100 bg-white rounded-xl border border-amber-100">
-        {weeks.map(w => (
-          <div key={w.slot.key+w.role} className="flex items-center gap-3 px-3 py-2 text-sm">
-            <span className="flex-1">{slotText(w.slot)} <span className="text-xs text-slate-500">as {SWAP_ROLE[w.role]}</span></span>
-            <button onClick={()=>agree([w])} className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-lg font-semibold">✓ I agree</button>
+        {weeks.map(w => { const k = w.slot.key + "|" + w.role, sent = isSent(w); return (
+          <div key={k} className="px-3 py-2 text-sm">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="w-full sm:w-auto sm:flex-1">{slotText(w.slot)} <span className="text-xs text-slate-500">as {SWAP_ROLE[w.role]}</span></span>
+              {sent
+                ? <span className="text-xs bg-violet-100 text-violet-700 px-2.5 py-1 rounded-full font-semibold whitespace-nowrap">🔁 Swap requested · with admin</span>
+                : <>
+                    <button onClick={()=>agree([w])} className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-lg font-semibold">✓ I agree</button>
+                    {upGeneralOffers && <button onClick={()=>{ setAsking(asking === k ? "" : k); setNote(""); }} className="text-xs bg-violet-50 border border-violet-200 text-violet-700 px-3 py-1 rounded-lg font-semibold">🔁 Swap required</button>}
+                  </>}
+            </div>
+            {asking === k && !sent && (
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <input value={note} onChange={e=>setNote(e.target.value)} placeholder="Reason (optional), e.g. away that weekend" autoFocus
+                  onKeyDown={e=>{ if (e.key === "Enter") askSwap(w); }}
+                  className="flex-1 min-w-[12rem] border border-slate-200 rounded-lg px-2 py-1.5 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-violet-300"/>
+                <button onClick={()=>askSwap(w)} className="text-xs bg-violet-600 text-white px-3 py-1.5 rounded-lg font-bold whitespace-nowrap">Send to admin</button>
+                <button onClick={()=>setAsking("")} className="text-xs text-slate-500">Cancel</button>
+              </div>
+            )}
           </div>
-        ))}
+        ); })}
       </div>
     </div>
     </Fold>
@@ -3876,7 +3907,7 @@ function VolunteerRequests({ members=[], rotas, upRotas, allSlots, activities, g
       )}
 
       {/* Swap one of my Rota Lead / Secondary weeks */}
-      <AgreeMyWeeks rotas={rotas} upRotas={upRotas} allSlots={allSlots} currentUser={currentUser} showToast={showToast}/>
+      <AgreeMyWeeks rotas={rotas} upRotas={upRotas} allSlots={allSlots} currentUser={currentUser} showToast={showToast} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers}/>
       <SwapRequestForm rotas={rotas} allSlots={allSlots} members={members} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>
 
       {/* General availability box */}
