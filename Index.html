@@ -154,6 +154,17 @@ function ActiveUsers({ users, scope="admin" }) {
 // ─── Change my PIN (opened from the user chip) ──────────────────────────────
 // ── Admin lock (Rota only mode) ──
 const POWERED_BY = "Powered by Ramkey Solutions Ltd, U.K.";
+// "The Committee" as Rota Lead: saved as rota.lead = COMMITTEE (and rota.committee = true)
+const COMMITTEE = "__committee__";
+const COMMITTEE_MEMBER = { id: COMMITTEE, name: "Committee", role: "Temple Committee" };
+const findMember = (members, id) => id === COMMITTEE ? COMMITTEE_MEMBER : (members || []).find(m => m.id === id);
+// Older saves marked Committee days as { lead:"", committee:true }: read them as lead = COMMITTEE
+const normRotas = R => { if (!R || typeof R !== "object") return R;
+  const fix = Object.keys(R).filter(k => R[k] && R[k].committee && !R[k].lead);
+  if (!fix.length) return R; const n = { ...R }; fix.forEach(k => { n[k] = { ...R[k], lead: COMMITTEE }; }); return n; };
+// Choosing a Rota Lead in a dropdown: Committee needs no agreement
+const pickLead = (r, v) => v === COMMITTEE ? { ...r, lead: v, committee: true, leadConfirmed: true }
+  : { ...r, lead: v, committee: false, ...(r.lead === COMMITTEE ? { leadConfirmed: false } : {}) };
 const ADMIN_IDLE_MS = 2 * 60 * 1000;
 const SIGNOUT_IDLE_MS = 10 * 60 * 1000;   // everyone: signed out after 10 minutes without use
 function AdminModeChooser({ name, onPick }) {
@@ -1502,7 +1513,7 @@ function App() {
         setConfig(storedConfig);
         setActs(storedActs);
         setMembers(storedMembers);
-        setRotas(storedRotas);
+        setRotas(normRotas(storedRotas));
         setSpec(storedSpec);
         setRegs(storedRegs);
         setRegEntries(storedRE);
@@ -1544,7 +1555,7 @@ function App() {
         setConfig({ ...DEFAULT_CONFIG, ...g("rota-config", {}) });
         setActs(g("rota-acts",          DEFAULT_ACTIVITIES));
         setMembers(g("rota-members",    []));
-        setRotas(g("rota-rotas",        {}));
+        setRotas(normRotas(g("rota-rotas",        {})));
         setSpec(g("rota-specials",      []));
         setRegs(g("rota-registers",     DEFAULT_REGISTERS));
         setRegEntries(g("rota-regentries", {}));
@@ -1572,7 +1583,7 @@ function App() {
   // objects so screens being edited aren't reset.
   useEffect(() => {
     if (!userRole || !isConfigured()) return;
-    const setters = { "rota-acts":setActs, "rota-members":setMembers, "rota-rotas":setRotas, "rota-specials":setSpec,
+    const setters = { "rota-acts":setActs, "rota-members":setMembers, "rota-rotas":f => setRotas(prev => normRotas(f(prev))), "rota-specials":setSpec,
       "rota-registers":setRegs, "rota-regentries":setRegEntries, "rota-sheets":setRotaSheets, "rota-offers":setGeneralOffers,
       "rota-cash":setCashInHand, "rota-sevas":setServices, "rota-sponsorships":setSponsorships, "rota-inventory":setInventory,
       "rota-itineraries":setItineraries, "rota-prasadham":setPrasadham, "rota-hundi":setHundi, "rota-budgets":setBudgets, "rota-priests":setPriests, "rota-fbquestions":setFbQuestions, "rota-donors":setDonors, "rota-poster":setPoster, "rota-standingorders":setStandingOrders, "rota-visitors":setVisitors };
@@ -2523,7 +2534,7 @@ const NEXT_ROTA_NOTE_DEFAULT = "Please buy 2 Chrysanthemum flower bunches";
 const nextRotaNote = config => ((config || {}).nextRotaNote === undefined ? NEXT_ROTA_NOTE_DEFAULT : config.nextRotaNote || "").trim();
 function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, setTab = null, sponsorships = [], prasadham = [], priests = [], rotaSheets = [], itineraries = [], readOnly = false }) {
   const today = new Date(); today.setHours(0,0,0,0);
-  const getName = id => members.find(m=>m.id===id)?.name||"—";
+  const getName = id => findMember(members, id)?.name||"—";
   const go = () => { if (setTab && !readOnly) setTab("Rota Calendar"); };
         const next = allSlots.find(s => new Date(s.date) >= today);
         if (!next) return null;
@@ -2553,10 +2564,20 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const poojaIt = dayIt && !isClosure(dayIt) ? dayIt : null;
         const draftIt = dayIt ? null : itineraries.find(x => x.date === nextDateStr && !x.published && !isClosure(x)) || null;
         const specialNames = allSlots.filter(s => s.isSpecial && ymdOf(s.date) === nextDateStr).map(s => s.label || s.tag).filter(Boolean);
-        const poojaTitle = (poojaIt && poojaIt.title) || specialNames[0] || "";
         const usualStart = config.startTime || "";
-        const startT = (poojaIt && (poojaIt.time || ((poojaIt.items || []).find(x => x.time) || {}).time)) || usualStart;
-        const endT = poojaEnd(startT, config, poojaIt && poojaIt.endTime);
+        // Every published event that day, earliest first, plus special occasions with no event of their own
+        const evStart = it => it.time || ((it.items || []).find(x => x.time) || {}).time || "";
+        const dayEvents = poojaIt ? itineraries.filter(x => x.published && x.date === nextDateStr && !isClosure(x))
+          .sort((a, b) => (pad5(evStart(a)) || "99").localeCompare(pad5(evStart(b)) || "99")) : [];
+        const evTitles = dayEvents.map(x => (x.title || "").trim().toLowerCase());
+        const events = dayEvents.map(x => { const st = evStart(x) || (dayEvents.length === 1 ? usualStart : ""), en = st ? poojaEnd(st, config, x.endTime) : "";
+            return { title: x.title || "Pooja", st, en, time: st ? fmt12(st) + (en ? "–" + fmt12(en) : "") : "", items: (x.items || []).filter(y => y.name) }; })
+          .concat(specialNames.filter(n => !evTitles.includes(n.trim().toLowerCase())).map(n => ({ title: n, time: "", items: [] })));
+        const multiEvents = events.length > 1;
+        const poojaTitle = multiEvents ? events.map(e => e.title).join(" · ") : (poojaIt && poojaIt.title) || specialNames[0] || "";
+        const startT = (poojaIt && evStart(poojaIt)) || usualStart;
+        const endT = multiEvents ? events.map(e => e.en || "").reduce((a, b) => (b > a ? b : a), poojaEnd(startT, config, poojaIt && poojaIt.endTime))
+          : poojaEnd(startT, config, poojaIt && poojaIt.endTime);
         const timeText = startT ? fmt12(startT) + (endT ? "–" + fmt12(endT) : "") : "";
         const timeChanged = !!(startT && usualStart && fmt12(startT) !== fmt12(usualStart));
         const poojaItems = poojaIt ? (poojaIt.items || []).filter(x => x.name) : [];
@@ -2564,11 +2585,11 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const itemsBy = poojaItemsText(r, getName);
         const prasCollect = prasadhamCollection(r, prasadham);
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
-        const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead).slice(-1)[0];
+        const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead && (rotas[s.key] || {}).lead !== COMMITTEE).slice(-1)[0];
         const lastSheet = rotaSheets.filter(sh => sh.date && ymdOf(sh.date) < nextDateStr).sort((a, b) => ymdOf(a.date).localeCompare(ymdOf(b.date))).slice(-1)[0];
         const toBuy = (((lastSheet || {}).toBuy) || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ") || "None";
         const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"
-        const leadPhone = r.lead ? waNumber((members.find(m => m.id === r.lead) || {}).phone) : "";
+        const leadPhone = r.lead ? waNumber((findMember(members, r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
         const sankalpamMsg = () => {
           const L = ["🙏 *Sankalpam — " + dateLong + "*"];
@@ -2597,7 +2618,15 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   if (closedOn(itineraries, nextDateStr)) lines.push("🚫 Temple closed"+(dayIt.title ? " — "+dayIt.title : ""));
                   else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+fmt12(usualStart)+") · "+config.location);
                   else lines.push("🕐 "+timeText+" · "+config.location);
-                  if (poojaItems.length) {
+                  if (multiEvents) {
+                    lines.push("");
+                    lines.push("🗓 "+events.length+" events today");
+                    events.forEach(function(ev, i){
+                      lines.push("");
+                      lines.push((i+1)+". *"+ev.title+"*"+(ev.time ? " — "+ev.time : ""));
+                      ev.items.forEach(function(x){ lines.push("   • "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
+                    });
+                  } else if (poojaItems.length) {
                     lines.push("");
                     lines.push("📋 Order of service");
                     poojaItems.forEach(function(x){ lines.push("• "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
@@ -2651,7 +2680,16 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                       : <span className="text-slate-600">🕐 {timeText}</span>}
                     <span className="text-slate-400 text-[11px] md:text-xs truncate">📍 {config.location}</span>
                   </div>)}
-                {poojaItems.length > 0 && (
+                {multiEvents && (
+                  <div className="text-[11px] md:text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 space-y-1">
+                    <div className="font-bold">🗓 {events.length} events today</div>
+                    {events.map((ev, i) => (
+                      <div key={i}>
+                        <div><b>{i + 1}. {ev.title}</b>{ev.time && <span className="text-orange-700"> · {ev.time}</span>}</div>
+                        {ev.items.length > 0 && <div className="pl-3 text-orange-800">{ev.items.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}</div>}
+                      </div>))}
+                  </div>)}
+                {!multiEvents && poojaItems.length > 0 && (
                   <div className="text-[11px] md:text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 truncate md:whitespace-normal" title={poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}>
                     <b>Order:</b> {poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}
                   </div>)}
@@ -2712,7 +2750,7 @@ function Dashboard({ allSlots, rotas, members, activities, config, setTab, spons
   const today = new Date(); today.setHours(0,0,0,0);
   const todayStr = ymdOf(today);
   const [finPeriod, setFinPeriod] = useState("month");
-  const getName = id => members.find(m=>m.id===id)?.name||"—";
+  const getName = id => findMember(members, id)?.name||"—";
   const openMD = section => { MD_START.section = section; setTab("Master Data"); };
 
   // ── Rota window: today to 3 months ahead ──
@@ -3096,13 +3134,13 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
   // Auto-select the logged-in volunteer (after all useState calls)
   useEffect(() => {
     if (!isAdmin && currentUser && members.length > 0) {
-      const match = members.find(m => m.id === currentUser.memberId) ||
+      const match = findMember(members, currentUser.memberId) ||
                     members.find(m => m.name.toLowerCase() === (currentUser.name||"").toLowerCase());
       if (match) setPersonFilter(match.id);
     }
   }, [currentUser?.memberId, members.length]);
 
-  const name = id => members.find(m=>m.id===id)?.name||"—";
+  const name = id => findMember(members, id)?.name||"—";
 
   const updateRota = (key, patch) => {
     const next = {...rotas, [key]:{...(rotas[key]||{}), ...patch}};
@@ -3409,7 +3447,7 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
 
       {/* ════ LIST VIEW ════ */}
       {view === "list" && personFilter && (() => {
-        const pm = members.find(m=>m.id===personFilter);
+        const pm = findMember(members, personFilter);
         const upcoming = filtered.filter(s=>new Date(s.date)>=today);
         const past     = filtered.filter(s=>new Date(s.date)<today).reverse();
         const SlotCard = ({s, isPast}) => {
@@ -3496,8 +3534,8 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
             const myRole = r.lead===personFilter ? "Rota Lead" :
                            (r.primary||[]).includes(personFilter) ? "Rota Lead" :
                            (r.secondary||[]).includes(personFilter) ? "Secondary Volunteer" : "Volunteer";
-            const lead = members.find(m=>m.id===r.lead)?.name||"TBC";
-            const others = [...(r.primary||[]),(r.secondary||[])].filter(id=>id!==personFilter).map(id=>members.find(m=>m.id===id)?.name).filter(Boolean);
+            const lead = findMember(members, r.lead)?.name||"TBC";
+            const others = [...(r.primary||[]),(r.secondary||[])].filter(id=>id!==personFilter).map(id=>findMember(members, id)?.name).filter(Boolean);
             const startTime = config.startTime || "10:00";
             const startHr = parseInt(startTime.split(":")[0])||10;
             const endHr = startHr + 2;
@@ -4246,7 +4284,7 @@ function RequestsInbox({ rotas, upRotas, allSlots, members, upMembers, activitie
 
   const getSlot = key => allSlots.find(s => s.key === key);
   const getAct  = id  => activities.find(a => a.id === id);
-  const getMember = id => members.find(m => m.id === id);
+  const getMember = id => findMember(members, id);
 
   // Gather ALL requests across every rota + general offers
   const allRequests = [];
@@ -4975,7 +5013,7 @@ function MyRotaView({ allSlots, rotas, members, activities, config, currentUser,
   const volunteerMember = (() => {
     if (!currentUser) return null;
     // Try direct ID match
-    const byId = members.find(m => m.id === currentUser.memberId);
+    const byId = findMember(members, currentUser.memberId);
     if (byId) return byId;
     // Fallback: case-insensitive name match
     return members.find(m => m.name.trim().toLowerCase() === (currentUser.name||"").trim().toLowerCase()) || null;
@@ -4984,7 +5022,7 @@ function MyRotaView({ allSlots, rotas, members, activities, config, currentUser,
   const selectedId  = isAdmin ? adminPickId : (volunteerMember?.id || "");
 
   const getAct = id => activities.find(a => a.id === id);
-  const viewMember = members.find(m => m.id === selectedId);
+  const viewMember = findMember(members, selectedId);
 
   // Build slot list for any memberId
   const buildSlots = (mid) => {
@@ -5127,7 +5165,7 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
     setLocal({...local, [type]: arr.includes(id)?arr.filter(x=>x!==id):[...arr,id]});
   };
   const setActOwner = (aId, mId) => setLocal({...local, actOwners:{...(local.actOwners||{}), [aId]:mId}});
-  const name = id => members.find(m=>m.id===id)?.name||"—";
+  const name = id => findMember(members, id)?.name||"—";
 
   const primaries  = members.filter(m=>m.role==="primary");
   const secondaries= members.filter(m=>m.role==="secondary");
@@ -5141,8 +5179,8 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
 
   // ── Volunteer read-only view ──────────────────────────────────────────────
   if (!isAdmin && !(isRotaLead && isMySlot)) {
-    const lead      = rota.lead ? members.find(m=>m.id===rota.lead) : null;
-    const secList   = (rota.secondary||[]).map(id=>members.find(m=>m.id===id)).filter(Boolean);
+    const lead      = rota.lead ? findMember(members, rota.lead) : null;
+    const secList   = (rota.secondary||[]).map(id=>findMember(members, id)).filter(Boolean);
     const actOwnersSet = Object.values(rota.actOwners||{}).some(Boolean);
 
     const mySlotReq = currentUser ? (rota.slotRequests||[]).find(r=>r.memberId===currentUser.memberId) : null;
@@ -5324,7 +5362,7 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
             <div className="grid md:grid-cols-4 gap-4">
               <div>
                 <p className="text-xs font-semibold text-slate-400 mb-1">🛍 Pooja items collection</p>
-                <p className="font-semibold text-slate-800 text-sm">{poojaItemsText(rota, function(id){ return (members.find(function(m){return m.id===id;})||{}).name||""; }) || "—"}</p>
+                <p className="font-semibold text-slate-800 text-sm">{poojaItemsText(rota, function(id){ return (findMember(members, id)||{}).name||""; }) || "—"}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold text-slate-400 mb-1">🔔 Priest</p>
@@ -5454,13 +5492,13 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
           <div className="flex items-center gap-2">
             <span className="text-slate-400 text-xs font-medium">🎯 Rota Lead</span>
             {local.lead
-              ? <span className="font-semibold text-emerald-700">{(members.find(function(m){return m.id===local.lead;})||{}).name||"—"}</span>
+              ? <span className="font-semibold text-emerald-700">{(findMember(members, local.lead)||{}).name||"—"}</span>
               : <span className="text-slate-400 text-xs">Not assigned</span>}
           </div>
           <div className="flex items-center gap-2">
             <span className="text-slate-400 text-xs font-medium">🟣 Secondary</span>
             {(local.secondary||[]).length > 0
-              ? <span className="font-semibold text-violet-700">{(local.secondary||[]).map(function(id){return (members.find(function(m){return m.id===id;})||{}).name||"";}).filter(Boolean).join(", ")}</span>
+              ? <span className="font-semibold text-violet-700">{(local.secondary||[]).map(function(id){return (findMember(members, id)||{}).name||"";}).filter(Boolean).join(", ")}</span>
               : <span className="text-slate-400 text-xs">None assigned</span>}
           </div>
         </div>
@@ -5472,16 +5510,17 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
           <div className="grid md:grid-cols-2 gap-4 mb-4">
             <div>
               <label className="text-xs font-semibold text-slate-500 block mb-1.5">🎯 Rota Lead</label>
-              <select value={local.lead||""} onChange={e=>setLocal({...local,lead:e.target.value})}
+              <select value={local.lead||""} onChange={e=>setLocal(pickLead(local, e.target.value))}
                 className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white">
                 <option value="">— Not assigned</option>
+                <option value={COMMITTEE}>🏛 Committee</option>
                 {[...primaries,...secondaries].map(m=>(
                   <option key={m.id} value={m.id}>{m.name} ({roleLabel(m.role)})</option>
                 ))}
               </select>
               {local.lead && (
                 <p className="text-xs text-emerald-600 font-medium mt-1.5 px-1">
-                  ✓ {(members.find(function(m){return m.id===local.lead;})||{}).name||""}
+                  ✓ {(findMember(members, local.lead)||{}).name||""}
                 </p>
               )}
             </div>
@@ -5540,7 +5579,7 @@ function RotaDetail({ slot, rota, members, activities, config, onSave, onRemove,
               {local.poojaItemsBy === "other" && <input value={local.poojaItemsOther||""} onChange={e=>setLocal({...local,poojaItemsOther:e.target.value})}
                 placeholder="Who collects the pooja items" className="mt-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"/>}
               {local.poojaItemsBy !== "other" && (
-                <p className="text-xs text-indigo-600 font-medium mt-1.5 px-1">✓ {poojaItemsText(local, function(id){ return (members.find(function(m){return m.id===id;})||{}).name||""; })}</p>)}
+                <p className="text-xs text-indigo-600 font-medium mt-1.5 px-1">✓ {poojaItemsText(local, function(id){ return (findMember(members, id)||{}).name||""; })}</p>)}
             </div>
           </div>
         </div>
@@ -8579,7 +8618,7 @@ function SwapRequestForm({ rotas, allSlots, members, generalOffers, upGeneralOff
   const others = role ? eligibleFor(members, role).filter(m => m.id !== me && upcoming.some(s => s.key !== slotKey && inRole(rotas[s.key], role, m.id))) : [];
   // Their weeks: weeks where the chosen person has the same role (or any week, if no one chosen)
   const theirWeeks = upcoming.filter(s => s.key !== slotKey && (!withId || inRole(rotas[s.key], role, withId)));
-  const getName = id => (members.find(m => m.id === id)||{}).name || "—";
+  const getName = id => (findMember(members, id)||{}).name || "—";
   const slotOf = k => allSlots.find(s => s.key === k);
 
   const send = () => {
@@ -8669,7 +8708,7 @@ function SwapPlanner({ members, rotas, upRotas, allSlots, generalOffers, upGener
   const [declining, setDeclining] = useState(null);
   const [declineNote, setDeclineNote] = useState("");
 
-  const getName = id => (members.find(m => m.id === id)||{}).name || "—";
+  const getName = id => (findMember(members, id)||{}).name || "—";
   const slotOf  = k => allSlots.find(s => s.key === k);
   const people  = eligibleFor(members, role);
   // Who is in the role on a week now (for a Secondary row: the chosen person, or the first one)
@@ -8884,7 +8923,7 @@ function SwapPlanner({ members, rotas, upRotas, allSlots, generalOffers, upGener
 function printRotaSchedule(year, opts = {}) {
   const { rotas = {}, members = [], specials = [], config = {}, itineraries = [] } = opts;
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-  const name = id => (members.find(m => m.id === id) || {}).name || "";
+  const name = id => (findMember(members, id) || {}).name || "";
   const today = new Date(); today.setHours(0,0,0,0);
   // One row per day: a special occasion on a rota Sunday joins that Sunday's row; others get their own row
   const ymd = d => { const x = new Date(d); return x.getFullYear()+"-"+(x.getMonth()+1)+"-"+x.getDate(); };
@@ -8964,7 +9003,7 @@ function printRotaSchedule(year, opts = {}) {
     h += "<table>" + head + "<tbody>" + (pg.join("") || "<tr><td colspan='6' class='c'>No rota weeks for " + year + "</td></tr>") + "</tbody></table>";
     if (i === pages.length - 1) h += "<div class='key'><span class='ok'>Confirmed</span><span class='tbc'>TBC — To be confirmed</span><span style='background:#475569;color:#fff'>Done — Rota Completed</span><span>★ Special occasion</span></div>"
       + "<div class='swapnote'>🔁 <b>Need to swap your week?</b> Log in to the app" + (appUrl ? " (" + esc(appUrl) + ")" : "") + " and request a swap from <b>Volunteer → My Requests</b>." + (orgContact(config) ? " Questions: " + esc(orgContact(config)) + "." : "") + "</div>";
-    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span>" + POWERED_BY + "</span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
+    h += "<div class='foot'><span>Printed " + new Date().toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) + "</span><span></span><span>Page " + (i + 1) + " of " + pages.length + "</span></div></div>";
   });
   if (opts.htmlOnly) return h + "</body></html>";
   h += "<button class='noprint' onclick='window.print()' style='position:fixed;bottom:16px;right:16px;background:#3730a3;color:#fff;border:0;padding:8px 20px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer'>Print / Save as PDF</button>"
@@ -9088,8 +9127,6 @@ const sheetWaText = (sh, config) => { const d = String((sh || {}).date || "").sl
 //   includeSpecials — special occasions get their own Rota Lead / Secondary too
 // Generated weeks are saved as not yet confirmed, so the schedule shows them as TBC.
 const DEFAULT_ROTA_RULES = { minGap: 2, includeSpecials: true, maxPer: {}, exclude: [] };
-// Stand-in for "the Committee" as Rota Lead in the generator's lists (saved as rota.committee)
-const COMMITTEE = "__committee__";
 
 // Share `n` rota days in date order among `ids`: everyone an equal share except people
 // with a yearly maximum, spread evenly through the year, keeping `minGap` between turns.
@@ -9131,7 +9168,7 @@ function RotaGenerator({ members, rotas, upRotas, specials, config, upConfig, sh
   const approved = m => m.approved !== false && m.approved !== "rejected";
   const leads = members.filter(m => approved(m) && m.role === "primary");
   const secs  = members.filter(m => approved(m) && m.role === "secondary");
-  const name  = id => (members.find(m => m.id === id)||{}).name || "";
+  const name  = id => (findMember(members, id)||{}).name || "";
   const ymd   = d => { const x = new Date(d); return x.getFullYear()+"-"+(x.getMonth()+1)+"-"+x.getDate(); };
 
   // Rota days for the year: every Sunday, plus special occasions on other days if wanted
@@ -9180,7 +9217,7 @@ function RotaGenerator({ members, rotas, upRotas, specials, config, upConfig, sh
     const next = { ...rotas };
     plan.forEach(p => {
       next[p.key] = { lead:"", primary:[], secondary:[], actOwners:{}, ...(rotas[p.key]||{}),
-        lead: p.lead === COMMITTEE ? "" : (p.lead || ""), committee: p.lead === COMMITTEE, secondary: p.sec ? [p.sec] : [],
+        lead: p.lead || "", committee: p.lead === COMMITTEE, secondary: p.sec ? [p.sec] : [],
         leadConfirmed: p.lead === COMMITTEE, secondaryConfirmed: false, generated: year };
     });
     upRotas(next);
@@ -9352,7 +9389,7 @@ function MDAssignments({ members, rotas, upRotas, allSlots, showToast, specials,
 
   useEffect(()=>{ if(selSlot) setLocal({lead:"",primary:[],secondary:[],actOwners:{},notes:"",...(rotas[selSlot.key]||{})}); },[selSlot?.key]);
 
-  const getName    = id => members.find(m=>m.id===id)?.name||"—";
+  const getName    = id => findMember(members, id)?.name||"—";
   const primaries  = members.filter(m=>m.role==="primary");
   const secondaries= members.filter(m=>m.role==="secondary");
 
@@ -9412,7 +9449,7 @@ function MDActivities({ activities, upActs, members, showToast }) {
   const remove = id => { upActs(activities.filter(a=>a.id!==id)); setConfirmDel(null); showToast("Removed"); };
   const edit   = a  => { setEditId(a.id); setForm({name:a.name,description:a.description||"",owner:a.owner||""}); };
   const cancel = () => { setEditId(null); setForm(blank); };
-  const getName= id => members.find(m=>m.id===id)?.name||"";
+  const getName= id => findMember(members, id)?.name||"";
   const moveUp   = i => { if(i===0)return; const a=[...activities];[a[i-1],a[i]]=[a[i],a[i-1]];upActs(a); };
   const moveDown = i => { if(i===activities.length-1)return; const a=[...activities];[a[i],a[i+1]]=[a[i+1],a[i]];upActs(a); };
 
@@ -9807,12 +9844,12 @@ function RotaSheetTab({ rotaSheets, upRotaSheets, members, registers, upRegs, re
     const rotaData = nextSlot ? (rotas[nextSlot.key]||{}) : {};
 
     // ── Rota Lead name from calendar ──────────────────────────────────────────
-    const leadMember  = rotaData.lead ? members.find(m=>m.id===rotaData.lead) : null;
+    const leadMember  = rotaData.lead ? findMember(members, rotaData.lead) : null;
     const leadName    = leadMember ? leadMember.name : "";
 
     // ── Rota Support: first secondary member ─────────────────────────────────
     const firstSecId  = (rotaData.secondary||[])[0];
-    const suppMember  = firstSecId ? members.find(m=>m.id===firstSecId) : null;
+    const suppMember  = firstSecId ? findMember(members, firstSecId) : null;
     const supportName = suppMember ? suppMember.name : "";
 
     // ── Sponsors for this slot date ───────────────────────────────────────────
@@ -11037,6 +11074,7 @@ function RotaSheetForm({ rotaSheets=[], onPhoneView, sheet, upSheet, onBack, mem
               <select value={s.rotaLead||""} onChange={e=>up({rotaLead:e.target.value})} disabled={isClosed}
                 className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-300 bg-white">
                 <option value="">— Select</option>
+                <option value="Committee">🏛 Committee</option>
                 {members.filter(m=>m.role==="primary").map(m=><option key={m.id} value={m.name}>{m.name}</option>)}
               </select>
             </div>
@@ -11928,7 +11966,7 @@ function RegistersTab({ registers, upRegs, regEntries, upRegEntries, allSlots, r
   const pastSlots     = allSlots.filter(s=>new Date(s.date)<today)
                           .sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,40);
 
-  const getMember   = id => members.find(m=>m.id===id);
+  const getMember   = id => findMember(members, id);
   const getPrimaries= sk => (rotas[sk]?.primary||[]).map(id=>getMember(id)).filter(Boolean);
 
   // regEntries[slotKey][regId] = { startNum, tickets:[{num,issuedAt,issuedBy}], closed, closedBy, closedAt, notes }
@@ -12664,7 +12702,7 @@ const waNumber = p => { let d = String(p||"").replace(/\D/g,""); if (d.startsWit
 // Set by the Services screen's Book button; Book Pooja reads it once when it opens
 const BOOK_START = { serviceId: null };
 function BookPooja({ sevas=[], sponsorships=[], members=[], generalOffers=[], upGeneralOffers, currentUser, config={}, showToast, specials=[], itineraries=[] }) {
-  const me = members.find(m => m.id === currentUser.memberId) || {};
+  const me = findMember(members, currentUser.memberId) || {};
   const blank = { itemKey:"", payMethod:"", date:"", occasion:"", occasionOther:"", amount:"", orderGiftAid:false, orderGaHouse:"", orderGaPostcode:"", name: me.name || currentUser.name || "", phone: me.phone || "", email: me.email || "", gothram:"", nakshatram:"", family:[], keep:true, notes:"",
     // their saved details: from the donor list, else their last booking that was kept
     ...(() => { const d = donorFind(me.name || currentUser.name || "");
