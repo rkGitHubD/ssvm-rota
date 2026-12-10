@@ -11,6 +11,7 @@ Run each file in Supabase → SQL Editor → New query → paste the whole file 
 5. `save-permissions.sql` — who may save which data
 5a. `sankalpam-private.sql` — Sankalpam details and donor contacts for admins; Rota Leads only this week's sponsors
 5b. `donor-master-private.sql` — donors' Gift Aid address and notes, and monthly standing orders, for admins only
+5c. `visitors.sql` — visitor QR code: newcomers see the temple pages without signing in, register for WhatsApp/weekly email, ask to volunteer, book a pooja, give feedback
 6. `first-admin.sql` — lets the first admin in
 
 Then:
