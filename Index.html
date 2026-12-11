@@ -816,10 +816,11 @@ const checkDayEvents = (rows, closeT) => {
     if (!x.time || !x.end) errs.push(n + ": enter both the start and the end time");
     else if (x.end <= x.time) errs.push(n + ": the end time must be after the start time"); });
   const timed = ev.filter(x => x.time && x.end && x.end > x.time).slice().sort((a, b) => a.time.localeCompare(b.time));
-  timed.forEach((x, i) => { const nx = timed[i + 1]; if (nx && nx.time < x.end) errs.push((x.name.trim() || "An event") + " (" + fmt12(x.time) + "–" + fmt12(x.end) + ") overlaps " + (nx.name.trim() || "the next event") + " (" + fmt12(nx.time) + ")"); });
+  const overlaps = [];
+  timed.forEach((x, i) => { const nx = timed[i + 1]; if (nx && nx.time < x.end) overlaps.push((x.name.trim() || "An event") + " (" + fmt12(x.time) + "–" + fmt12(x.end) + ") overlaps " + (nx.name.trim() || "the next event") + " (" + fmt12(nx.time) + ")"); });
   const last = timed.reduce((a, x) => (x.end > a ? x.end : a), "");
   const gaps = timed.map((x, i) => timed[i + 1] && timed[i + 1].time > x.end ? fmt12(x.end) + "–" + fmt12(timed[i + 1].time) : "").filter(Boolean);
-  return { errs, count: ev.length, first: timed.length ? timed[0].time : "", last, early: !!(last && last < closeT), late: !!(last && last > closeT), gaps };
+  return { errs, overlaps, count: ev.length, first: timed.length ? timed[0].time : "", last, early: !!(last && last < closeT), late: !!(last && last > closeT), gaps };
 };
 const poojaEnd = (start, config, end) => { if (pad5(end)) return pad5(end); const usual = addHours(config.startTime, config.duration);
   const own = addHours(start, config.duration), us = pad5(config.startTime);
@@ -13646,7 +13647,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var otherRows = function(id, date) { return dayEventList(sameDay(id, date), config).filter(function(e){ return e.st; }).map(function(e){ return { name:e.title, time:e.st, end:e.en || e.st }; }); };
   var dayCheck = function(rows, id, date) { var mine = rows.map(function(x){ return { name:x.name||"", time:x.time||"", end:x.end||"" }; });
     var own = checkDayEvents(mine, closeT), all = checkDayEvents(mine.concat(otherRows(id, date)), closeT);
-    return { ...own, errs: own.errs.length ? own.errs : all.errs, last: all.last || own.last, early: all.early, late: all.late, gaps: all.gaps, dayFirst: all.first || own.first, ownLast: own.last }; };
+    return { ...own, errs: own.errs, overlaps: all.overlaps, last: all.last || own.last, early: all.early, late: all.late, gaps: all.gaps, dayFirst: all.first || own.first, ownLast: own.last }; };
   var [editId,     setEditId]     = useState(null);
   var [formTitle,  setFormTitle]  = useState("");
   var [formDesc,   setFormDesc]   = useState("");
@@ -13719,7 +13720,8 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     var others = list.filter(function(x){ return x.id !== formId; });
     saveList([...others, updated]);
     showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash && !closure && !isClosure(clash) ? " — note: \"" + clash.title + "\" is also set for this date" : "")
-      + (!closure && formDate && chk.early ? " · finishes by " + fmt12(closeT) : ""));
+      + (!closure && formDate && chk.early ? " · finishes by " + fmt12(closeT) : "")
+      + (!closure && formDate && chk.overlaps.length ? " · note: " + chk.overlaps.length + (chk.overlaps.length === 1 ? " overlap" : " overlaps") + " in the timings" : ""));
     setEditId(null);
   };
 
@@ -13844,6 +13846,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
                   {!chk.errs.length && chk.first && <div className="text-slate-600">🕐 Day runs <b>{fmt12(chk.dayFirst)}–{fmt12(chk.last)}</b>
                     {chk.early && <span className="text-amber-700"> · finishes by {fmt12(closeT)} with {REGULAR_POOJA} as usual</span>}
                     {chk.late && <span className="text-indigo-700"> · goes beyond the usual closing time ({fmt12(closeT)})</span>}</div>}
+                  {!chk.errs.length && chk.overlaps.map(function(o, i){ return <div key={"o" + i} className="text-amber-700 font-semibold">⚠ Overlap: {o} — you can still save</div>; })}
                   {!chk.errs.length && chk.gaps.length > 0 && <div className="text-amber-700">Gap between events: {chk.gaps.join(", ")}</div>}
                 </div>)}
             </div>
