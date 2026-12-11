@@ -7310,8 +7310,8 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
           </div>
         ))}
       </div>
-      {section==="members"      && <MDMembers     members={members} upMembers={upMembers} showToast={showToast} config={config} visitorCount={userRole==="admin" ? visitors.length : 0}/>}
-      {section==="members" && userRole==="admin" && upVisitors && <MDVisitors visitors={visitors} upVisitors={upVisitors} members={members} showToast={showToast}/>}
+      {section==="members"      && <MDMembers     members={members} upMembers={upMembers} showToast={showToast} config={config}
+        visitors={userRole==="admin" && upVisitors ? visitors : []} upVisitors={userRole==="admin" ? upVisitors : null}/>}
       {section==="assignments"  && <MDAssignments members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} showToast={showToast} specials={specials} upSpecials={upSpecials} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} upConfig={upConfig} itineraries={itineraries}/>}
       {section==="activities"   && <MDActivities  activities={activities} upActs={upActs} members={members} showToast={showToast}/>}
       {section==="registers"    && <MDRegisters   registers={registers} upRegs={upRegs} regEntries={regEntries} members={members} showToast={showToast}/>}
@@ -8181,7 +8181,15 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
 // Sentences the one-off member import put in notes; they aren't real notes
 const IMPORT_NOTE = /imported from|contact (info|information|details)/i;
 const cleanNotes = t => ((t || "").match(/[^.!?\n]+[.!?]*/g) || []).map(x => x.trim()).filter(x => x && !IMPORT_NOTE.test(x)).join(" ");
-function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 }) {
+function MDMembers({ members, upMembers, showToast, config={}, visitors=[], upVisitors=null }) {
+  const visitorCount = visitors.length;
+  // Visitors (from the QR code) show in the same list, tagged "Visitor"
+  const vRows = visitors.slice().sort((a, b) => String(b.joinedAt || "").localeCompare(String(a.joinedAt || "")))
+    .map(v => ({ ...v, _visitor: true, role: "visitor", notes: "" }));
+  const putVisitor = (id, ch) => upVisitors && upVisitors(visitors.map(v => v.id === id ? { ...v, ...ch } : v));
+  const copyText = (txt, what) => { try { navigator.clipboard.writeText(txt); showToast(what + " copied"); } catch (e) { showToast("Couldn't copy", "error"); } };
+  const VOL = { pending:["🙋 Wants to volunteer","bg-amber-100 text-amber-700 border-amber-200"], accepted:["✅ Volunteer accepted","bg-emerald-100 text-emerald-700 border-emerald-200"], declined:["Volunteer: declined","bg-slate-100 text-slate-500 border-slate-200"] };
+  const vMember = v => members.some(m => (v.email && m.email && m.email.toLowerCase() === v.email.toLowerCase()) || (v.phone && m.phone && m.phone.replace(/\D/g, "") === v.phone.replace(/\D/g, "")));
   // Clear the import's notes from the saved members, once
   useEffect(() => {
     if (members.some(m => m.notes && cleanNotes(m.notes) !== m.notes.trim()))
@@ -8212,10 +8220,13 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
   };
   const signedInCount = logins ? members.filter(m => logins[m.id]).length : 0;
 
-  const filtered = members
+  const filtered = members.slice()
+    .sort(function(a,b){ var pa = (a.approved===false||a.approved==="rejected") ? -1 : 1; var pb = (b.approved===false||b.approved==="rejected") ? -1 : 1; return pa - pb; })
+    .concat(vRows)
     .filter(m => roleFilter.length===0 || roleFilter.some(r => r==="admin" ? !!m.isAdmin : m.role===r))
-    .filter(m => !search || (m.name+m.email+m.phone).toLowerCase().includes(search.toLowerCase()))
-    .sort(function(a,b){ var pa = (a.approved===false||a.approved==="rejected") ? -1 : 1; var pb = (b.approved===false||b.approved==="rejected") ? -1 : 1; return pa - pb; });
+    .filter(m => !search || ((m.name||"")+(m.email||"")+(m.phone||"")).toLowerCase().includes(search.toLowerCase()));
+  const vShown = filtered.filter(m => m._visitor);
+  const vToAdd = vShown.filter(v => v.whatsapp && !v.addedToGroup), vEmails = vShown.filter(v => v.weeklyEmail && v.email);
 
   const save = () => {
     if (!form.name.trim()) return showToast("Name is required","error");
@@ -8231,7 +8242,8 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
     }
     setForm(blank);
   };
-  const remove = id => { upMembers(members.filter(m=>m.id!==id)); showToast("Member removed"); setConfirmDel(null); if(editId===id){setEditId(null);setForm(blank);} };
+  const remove = id => { if (confirmDel && confirmDel._visitor) { upVisitors && upVisitors(visitors.filter(v => v.id !== id)); showToast("Visitor removed"); setConfirmDel(null); return; }
+    upMembers(members.filter(m=>m.id!==id)); showToast("Member removed"); setConfirmDel(null); if(editId===id){setEditId(null);setForm(blank);} };
   const formRef = useRef(null);
   const [hdr, setHdr] = useState(0);
   useEffect(() => { const f = () => { const h = document.querySelector("header"); setHdr(h && getComputedStyle(h).position === "sticky" ? h.offsetHeight : 0); };
@@ -8240,21 +8252,21 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
     setForm({ ...blank, ...m, name:m.name, email:m.email||"", phone:m.phone||"", pin:"", role:m.role, isAdmin:!!m.isAdmin, notes:cleanNotes(m.notes), fullName:m.fullName||"", reportName:m.reportName||"" });
     setTimeout(() => { const el = formRef.current; if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - hdr - 12), behavior: "smooth" }); }, 50); };
   const cancel = () => { setEditId(null); setForm(blank); };
-  const MEMBER_FILTERS = [["all","All"],["admin","⚙️ Admin"],["primary","🎯 Rota Lead"],["secondary","🟣 Secondary"],["volunteer","🙋 Volunteer"]];
+  const MEMBER_FILTERS = [["all","All"],["admin","⚙️ Admin"],["primary","🎯 Rota Lead"],["secondary","🟣 Secondary"],["volunteer","🙋 Volunteer"]].concat(visitorCount ? [["visitor","🪷 Visitor"]] : []);
   const printMembers = () => {
-    const plural = { admin:"Admins", primary:"Rota Leads", secondary:"Secondary", volunteer:"Volunteers" };
+    const plural = { admin:"Admins", primary:"Rota Leads", secondary:"Secondary", volunteer:"Volunteers", visitor:"Visitors" };
     const label = roleFilter.length===0 ? "All members"
       : MEMBER_FILTERS.filter(([r])=>roleFilter.includes(r)).map(([r])=>plural[r]).join(" + ");
     const list = filtered.slice().sort((a,b)=>a.name.localeCompare(b.name));
-    const status = m => m.approved===false ? "Pending" : m.approved==="rejected" ? "Declined" : "Active";
+    const status = m => m._visitor ? "Visitor" : m.approved===false ? "Pending" : m.approved==="rejected" ? "Declined" : "Active";
     const ok = printTableReport({
       title: "Members — " + label,
       subtitle: search ? "Search: " + search : "",
       fileTitle: "Members - " + label,
       config,
       head: [["#",5,"c"],["Name",24],["Role",12],["Admin",8,"c"],["Phone",17],["Email",25],["Status",9]],
-      rows: list.map((m,i)=>({ cells:[i+1, escHtml(m.name), escHtml(roleLabel(m.role)), m.isAdmin?"Yes":"", escHtml(m.phone||""), escHtml(m.email||""), status(m)] })),
-      stats: [["Members", list.length], ["Rota Leads", list.filter(m=>m.role==="primary").length], ["Secondary", list.filter(m=>m.role==="secondary").length], ["Volunteers", list.filter(m=>m.role==="volunteer").length], ["Admins", list.filter(m=>m.isAdmin).length]],
+      rows: list.map((m,i)=>({ cells:[i+1, escHtml(m.name), m._visitor ? "Visitor" : escHtml(roleLabel(m.role)), m.isAdmin?"Yes":"", escHtml(m.phone||""), escHtml(m.email||""), status(m)] })),
+      stats: [["Members", list.filter(m=>!m._visitor).length], ["Rota Leads", list.filter(m=>m.role==="primary").length], ["Secondary", list.filter(m=>m.role==="secondary").length], ["Volunteers", list.filter(m=>m.role==="volunteer").length], ["Admins", list.filter(m=>m.isAdmin).length]].concat(list.some(m=>m._visitor) ? [["Visitors", list.filter(m=>m._visitor).length]] : []),
     });
     if (!ok) showToast("Allow pop-ups to print the list","error");
   };
@@ -8314,7 +8326,7 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
           <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">{primary} Rota Leads</span>
           <span className="text-xs bg-violet-50 text-violet-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">{secondary} Secondary</span>
           <span className="text-xs bg-slate-100 text-slate-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">{members.length} total</span>
-          {visitorCount > 0 && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">🙋 {visitorCount} visitor{visitorCount === 1 ? "" : "s"}</span>}
+          {visitorCount > 0 && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">🪷 {visitorCount} visitor{visitorCount === 1 ? "" : "s"}</span>}
           {logins && <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">✓ {signedInCount} signed in</span>}
           <span className={"ml-auto text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap "+(listOpen?"bg-slate-100 text-slate-600":"bg-indigo-600 text-white")}>{listOpen ? "Hide ▲" : "Show ▼"}</span>
         </button>
@@ -8330,14 +8342,20 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
               </button>
             ))}
           </div>
-          <span className="text-xs text-slate-400">{filtered.length}/{members.length}</span>
+          <span className="text-xs text-slate-400">{filtered.length}/{members.length + visitorCount}</span>
           <button onClick={printMembers} disabled={filtered.length===0}
             className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-bold hover:bg-indigo-700 disabled:opacity-40 whitespace-nowrap">📄 PDF</button>
+          {roleFilter.includes("visitor") && <>
+            <button onClick={() => copyText(vToAdd.map(v => v.name + " " + v.phone).join("\n"), vToAdd.length + " WhatsApp numbers")} disabled={!vToAdd.length}
+              className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold disabled:opacity-40 whitespace-nowrap">Copy {vToAdd.length} to add to WhatsApp</button>
+            <button onClick={() => copyText(vEmails.map(v => v.email).join(", "), vEmails.length + " email" + (vEmails.length === 1 ? "" : "s"))} disabled={!vEmails.length}
+              className="text-xs bg-sky-600 text-white px-3 py-1.5 rounded-lg font-bold disabled:opacity-40 whitespace-nowrap">Copy {vEmails.length} email{vEmails.length === 1 ? "" : "s"}</button>
+          </>}
         </div>
         {filtered.length===0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-14 text-center text-slate-400">
             <div className="text-5xl mb-3">👥</div>
-            <p className="font-semibold">{members.length===0?"No members yet":"No results"}</p>
+            <p className="font-semibold">{members.length + visitorCount===0?"No members yet":roleFilter.length===1 && roleFilter[0]==="visitor" && !search ? "No visitors yet — print the QR code from Settings" : "No results"}</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -8346,7 +8364,8 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
                 <Avatar name={m.name}/>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-slate-800 text-sm flex items-center gap-1.5 flex-wrap">{m.name}
-                    {logins && (logins[m.id]
+                    {m._visitor && <span className="text-[11px] bg-slate-100 text-slate-500 border border-slate-200 px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Joined {shortDate(m.joinedAt)}</span>}
+                    {!m._visitor && logins && (logins[m.id]
                       ? <span title={"First signed in " + new Date(logins[m.id].first).toLocaleString("en-GB") + " · last " + new Date(logins[m.id].last).toLocaleString("en-GB")}
                           className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap">✓ Signed in · {whenShort(logins[m.id].seen || logins[m.id].last)}</span>
                       : <span className="text-[11px] bg-slate-100 text-slate-500 border border-slate-200 px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap">Not signed in yet</span>)}
@@ -8355,11 +8374,24 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
                     {m.phone && <a href={"tel:" + m.phone.replace(/\s+/g, "")} className="text-indigo-600 font-medium">📱 {m.phone}</a>}
                     {m.phone && m.email && " · "}{m.email}</div>}
                   {cleanNotes(m.notes) && <div className="text-xs text-slate-400 italic truncate mt-0.5">"{cleanNotes(m.notes)}"</div>}
+                  {m._visitor && <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 mt-0.5">
+                    <span>{m.whatsapp ? (m.addedToGroup ? "💬 In WhatsApp group" : "💬 Wants WhatsApp group") : "💬 No WhatsApp"}</span>
+                    <span>{m.weeklyEmail ? "📧 Wants weekly email" : "📧 No email"}</span>
+                    {waLink(m.phone) && <a href={waLink(m.phone)} target="_blank" rel="noopener" className="text-emerald-700 underline">WhatsApp</a>}
+                  </div>}
                 </div>
+                {m._visitor && m.volunteer && VOL[m.volunteer] && <span className={"text-xs border px-2 py-0.5 rounded-full font-bold flex-shrink-0 " + VOL[m.volunteer][1]}>{VOL[m.volunteer][0]}</span>}
+                {m._visitor && vMember(m) && <span className="text-xs bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full font-bold flex-shrink-0">Registered member</span>}
                 {m.approved===false && <span className="text-xs bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-bold flex-shrink-0">⏳ Pending</span>}
                 {m.approved==="rejected" && <span className="text-xs bg-red-100 text-red-600 border border-red-200 px-2 py-0.5 rounded-full font-bold flex-shrink-0">✗ Declined</span>}
                 {m.isAdmin && <span className="text-xs bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-bold flex-shrink-0">⚙️ Admin</span>}
-                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold flex-shrink-0 ${m.role==="primary"?"bg-indigo-100 text-indigo-600":m.role==="secondary"?"bg-violet-100 text-violet-600":"bg-emerald-100 text-emerald-600"}`}>{roleLabel(m.role)}</span>
+                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold flex-shrink-0 ${m._visitor?"bg-pink-100 text-pink-700":m.role==="primary"?"bg-indigo-100 text-indigo-600":m.role==="secondary"?"bg-violet-100 text-violet-600":"bg-emerald-100 text-emerald-600"}`}>{m._visitor ? "Visitor" : roleLabel(m.role)}</span>
+                {m._visitor ? <div className="flex flex-wrap gap-1 w-full md:w-auto justify-end flex-shrink-0">
+                  {m.whatsapp && <button onClick={() => putVisitor(m.id, { addedToGroup: !m.addedToGroup })}
+                    className={"text-xs px-2.5 py-1.5 rounded-lg font-medium border " + (m.addedToGroup ? "bg-emerald-50 border-emerald-200 text-emerald-700" : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100")}>
+                    {m.addedToGroup ? "✓ Added to group" : "Mark added to group"}</button>}
+                  <button onClick={()=>setConfirmDel(m)} className="text-xs bg-red-50 border border-red-200 text-red-500 px-2.5 py-1.5 rounded-lg hover:bg-red-100 font-medium">Delete</button>
+                </div> :
                 <div className="flex flex-wrap gap-1 w-full md:w-auto justify-end flex-shrink-0">
                   {m.approved===false && (
                     <button onClick={function(){ var updated=members.map(function(x){return x.id===m.id?{...x,approved:true}:x;}); upMembers(updated); showToast(m.name+" approved");}}
@@ -8372,7 +8404,7 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
                   <button onClick={()=>edit(m)} className="text-xs bg-slate-50 border border-slate-200 text-slate-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-medium">Edit</button>
                   <button onClick={function(){var newPin=prompt("Set new PIN for "+m.name+" (min 4 digits):"); if(!newPin||newPin.trim().length<4){return;} var updated=members.map(function(x){return x.id===m.id?{...x,pin:newPin.trim()}:x;}); upMembers(updated); showToast("PIN reset for "+m.name);}} className="text-xs bg-amber-50 border border-amber-200 text-amber-700 px-2.5 py-1.5 rounded-lg hover:bg-amber-100 font-medium">🔑 PIN</button>
                   <button onClick={()=>setConfirmDel(m)} className="text-xs bg-red-50 border border-red-200 text-red-500 px-2.5 py-1.5 rounded-lg hover:bg-red-100 font-medium">Delete</button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>
@@ -8383,7 +8415,7 @@ function MDMembers({ members, upMembers, showToast, config={}, visitorCount=0 })
         <div className="fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center p-4" onClick={()=>setConfirmDel(null)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 fade-in" onClick={e=>e.stopPropagation()}>
             <div className="text-4xl mb-3 text-center">⚠️</div>
-            <h3 className="font-bold text-slate-800 text-center mb-1">Delete Member?</h3>
+            <h3 className="font-bold text-slate-800 text-center mb-1">{confirmDel._visitor ? "Delete Visitor?" : "Delete Member?"}</h3>
             <p className="text-slate-500 text-sm text-center mb-4">"<strong>{confirmDel.name}</strong>" will be permanently removed.</p>
             <div className="flex gap-3">
               <button onClick={()=>remove(confirmDel.id)} className="flex-1 bg-red-600 text-white rounded-xl py-2.5 font-bold text-sm hover:bg-red-700">Delete</button>
