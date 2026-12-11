@@ -802,7 +802,7 @@ const dayEventList = (recs, config) => {
   (recs || []).forEach(rec => {
     const rows = (rec.items || []).filter(x => x.name && to24(x.time));
     if (rows.length) rows.forEach((x, i) => { const st = to24(x.time), nx = rows[i + 1] ? to24(rows[i + 1].time) : "";
-        out.push({ title: x.name, st, en: to24(x.end) || (nx > st ? nx : "") || pad5(rec.endTime) || poojaEnd(st, config), note: (x.notes || "").trim() }); });
+        out.push({ title: x.name, st, en: to24(x.end) || (nx > st ? nx : "") || pad5(rec.endTime) || poojaEnd(st, config), note: (x.notes || "").trim(), toBuy: (x.toBuy || "").trim() }); });
     else { const st = to24(rec.time); out.push({ title: rec.title || "Event", st, en: st ? poojaEnd(st, config, rec.endTime) : "", note: (rec.description || "").trim() }); }
   });
   return out.sort((a, b) => (a.st || "99").localeCompare(b.st || "99"))
@@ -2627,7 +2627,10 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead && (rotas[s.key] || {}).lead !== COMMITTEE).slice(-1)[0];
         const lastSheet = rotaSheets.filter(sh => sh.date && ymdOf(sh.date) < nextDateStr).sort((a, b) => ymdOf(a.date).localeCompare(ymdOf(b.date))).slice(-1)[0];
-        const toBuy = (((lastSheet || {}).toBuy) || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ") || "None";
+        const buyList = (((lastSheet || {}).toBuy) || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+        events.forEach(e => (e.toBuy || "").split(/[\n,]+/).map(x => x.trim()).filter(Boolean)
+          .forEach(x => { if (!buyList.some(y => y.toLowerCase() === x.toLowerCase())) buyList.push(x); }));
+        const toBuy = buyList.join(", ") || "None";
         const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"
         const leadPhone = r.lead ? waNumber((findMember(members, r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
@@ -13670,13 +13673,13 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var openNew = function() {
     var id = Math.random().toString(36).slice(2,9);
     setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime(""); setFormEnd(""); setFormKind("");
-    setItems([{ name:"", time:"", end:"", notes:"" }]); setNiName(""); setNiTime(""); setNiNotes(""); setAskEarly(false);
+    setItems([{ name:"", time:"", end:"", notes:"", toBuy:"" }]); setNiName(""); setNiTime(""); setNiNotes(""); setAskEarly(false);
     setEditId(id);
   };
 
   var openEdit = function(itin) {
     setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||""); setFormEnd(itin.endTime||""); setFormKind(itin.kind||"");
-    setItems((itin.items||[]).map(function(x){ return { ...x, time: to24(x.time) || "", end: to24(x.end) || "", notes: x.notes || "" }; }));
+    setItems((itin.items||[]).map(function(x){ return { ...x, time: to24(x.time) || "", end: to24(x.end) || "", notes: x.notes || "", toBuy: x.toBuy || "" }; }));
     setNiName(""); setNiTime(""); setNiNotes(""); setAskEarly(false);
     setEditId(itin.id);
   };
@@ -13696,7 +13699,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     setAskEarly(false);
     // A dated day runs from its first event's start to its last event's end
     var dayStart = !closure && formDate ? chk.first : formTime, dayEnd = !closure && formDate ? chk.ownLast : formEnd;
-    var cleanItems = rows.map(function(x){ return { name:(x.name||"").trim(), time:x.time||"", end:x.end||"", notes:(x.notes||"").trim() }; })
+    var cleanItems = rows.map(function(x){ return { name:(x.name||"").trim(), time:x.time||"", end:x.end||"", notes:(x.notes||"").trim(), toBuy:(x.toBuy||"").split(/[\n,]+/).map(function(t){ return t.trim(); }).filter(Boolean).join(", ") }; })
       .sort(function(a, b){ return (a.time||"99").localeCompare(b.time||"99"); });
     if (closure && !formDate) { showToast("Choose the rota day the temple is closed","error"); return; }
     if (closure && !(new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; })))
@@ -13743,8 +13746,9 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
 
   var addItem = function() {
     var last = items.reduce(function(a, x){ return x.end && x.end > a ? x.end : a; }, "");
-    setItems([...items, { name:"", time:last, end:"", notes:"" }]); setAskEarly(false);
+    setItems([...items, { name:"", time:last, end:"", notes:"", toBuy:"" }]); setAskEarly(false);
   };
+  var [buyOpen, setBuyOpen] = useState({});
   var setRow = function(idx, k, v) { setItems(items.map(function(x, i){ return i === idx ? { ...x, [k]: v } : x; })); setAskEarly(false); };
   var removeItem = function(idx) { setItems(items.filter(function(_,i){ return i!==idx; })); };
   var moveUp     = function(idx) { if(idx===0) return; var a=[...items]; var t=a[idx-1]; a[idx-1]=a[idx]; a[idx]=t; setItems(a); };
@@ -13834,6 +13838,12 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
                       <label className="text-[11px] font-semibold text-slate-500">Start{dated ? " *" : ""}<input type="time" value={item.time||""} onChange={function(e){ setRow(idx, "time", e.target.value); }} className={ic + " w-full block"}/></label>
                       <label className="text-[11px] font-semibold text-slate-500">End{dated ? " *" : ""}<input type="time" value={item.end||""} onChange={function(e){ setRow(idx, "end", e.target.value); }} className={ic + " w-full block"}/></label>
                       <label className="text-[11px] font-semibold text-slate-500 col-span-2 sm:col-span-1">Note<input value={item.notes||""} onChange={function(e){ setRow(idx, "notes", e.target.value); }} placeholder="e.g. Bring flowers, in the main hall" className={ic + " w-full block"}/></label>
+                    </div>
+                    <div className="pl-8">
+                      {buyOpen[idx] || item.toBuy
+                        ? <label className="text-[11px] font-semibold text-rose-700 block">🛒 To buy for this event <span className="font-normal text-slate-400">(comma between items — added to “To buy for temple”)</span>
+                            <input value={item.toBuy||""} onChange={function(e){ setRow(idx, "toBuy", e.target.value); }} autoFocus={!!buyOpen[idx] && !item.toBuy} placeholder="e.g. Coconuts 10, Milk 2 litres, Rose garland" className={ic + " w-full block border-rose-200"}/></label>
+                        : <button onClick={function(){ var o = { ...buyOpen }; o[idx] = true; setBuyOpen(o); }} className="text-xs bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1 rounded-lg font-semibold">🛒 To buy</button>}
                     </div>
                   </div>);
               })}
