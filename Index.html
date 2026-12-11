@@ -52,42 +52,6 @@ const { useState, useEffect, useRef } = React;
 // ─── helpers ────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2,9);
 const roleLabel = r => r==="primary" ? "Rota Lead" : r==="secondary" ? "Secondary" : r==="volunteer" ? "Volunteer" : (r||"");
-// ─── Duplicate members (supabase/member-merge.sql) ──────────────────────────
-// Same name, phone (last 10 digits) or email. notDup:[ids] marks pairs an admin said differ.
-const dupName = v => String(v || "").toLowerCase().replace(/[^a-z\u0080-\uffff]+/g, " ").trim();
-const dupPhone = v => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; };
-const sameMember = (a, b) => a.id !== b.id && !(a.notDup || []).includes(b.id) && !(b.notDup || []).includes(a.id)
-  && ((dupName(a.name) && dupName(a.name) === dupName(b.name))
-    || (dupPhone(a.phone) && dupPhone(a.phone) === dupPhone(b.phone))
-    || (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()));
-const memberRank = m => (m.isAdmin ? 10 : 0) + (m.role === "primary" ? 3 : m.role === "secondary" ? 2 : 1) + (m.approved === false || m.approved === "rejected" ? -20 : 0);
-const memberTag = m => [m.isAdmin ? "Admin" : "", roleLabel(m.role), m.email || "no email", m.approved === false ? "awaiting approval" : ""].filter(Boolean).join(" · ");
-// Moves `from` into `into` on the server, then reloads the data
-const mergeMembers = async (fromId, intoId, showToast) => {
-  try {
-    const r = await DB.rpc("rota_merge_member", { p_token: DB.token, p_from: fromId, p_into: intoId });
-    if (r && r.error) { showToast(r.error === "session" ? "Session expired — please sign in again" : r.error, "error"); return false; }
-    showToast("Merged — " + ((r && r.member && r.member.name) || "member") + " can sign in with the email and PIN they registered with");
-    window.dispatchEvent(new Event("rota-refresh"));
-    return true;
-  } catch (e) {
-    showToast(/404|rota_merge_member/.test(e.message) ? "Merging isn't set up yet — run supabase/member-merge.sql in Supabase" : e.message, "error");
-    return false;
-  }
-};
-function MergeConfirm({ keep, drop, onDone, onCancel, showToast, approving }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="mt-2 p-3 rounded-xl border border-indigo-200 bg-indigo-50 text-xs text-slate-700 space-y-2">
-      <p><b>Keep {keep.name}</b> ({memberTag(keep)}) and fold in {approving ? "this registration" : <b>{drop.name}</b>} ({memberTag(drop)}).</p>
-      <p>{keep.name} keeps their role. The registration's email, PIN and security question move across, along with any rota entries and requests. The duplicate record is then removed.</p>
-      <div className="flex gap-2">
-        <button disabled={busy} onClick={async () => { setBusy(true); const ok = await mergeMembers(drop.id, keep.id, showToast); setBusy(false); if (ok) onDone(); }}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg disabled:opacity-50">{busy ? "Merging…" : approving ? "✓ Approve & merge" : "Merge"}</button>
-        <button onClick={onCancel} className="border border-slate-300 bg-white px-3 py-1.5 rounded-lg">Cancel</button>
-      </div>
-    </div>);
-}
 
 const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 
@@ -247,7 +211,52 @@ function AdminUnlockDialog({ user, members = [], onClose, onOk }) {
     </div>);
 }
 
-function ChangePinDialog({ name, roleLabel: role, onClose, showToast }) {
+function MyDetailsDialog({ me, members = [], upMembers, onClose, onLater, showToast, first }) {
+  const [f, setF] = useState({ fullName: me.fullName || "", email: me.email || "", phone: me.phone || "", area: me.area || "", city: me.city || "" });
+  const [err, setErr] = useState("");
+  const set = (k, v) => { setF({ ...f, [k]: v }); setErr(""); };
+  const save = () => {
+    const email = f.email.trim().toLowerCase();
+    if (!f.fullName.trim()) return setErr("Please enter your full name");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setErr("Please enter a valid email address");
+    if (f.phone.replace(/\D/g, "").length < 10) return setErr("Please enter your phone number");
+    if (members.some(m => m.id !== me.id && (m.email || "").trim().toLowerCase() === email)) return setErr("Another member already uses that email — please use your own, or ask the admin");
+    upMembers(members.map(m => m.id === me.id ? { ...m, fullName: f.fullName.trim(), email, phone: f.phone.trim(), area: f.area.trim(), city: f.city.trim(), detailsDone: true } : m));
+    showToast("Your details are saved");
+    onClose();
+  };
+  const ic = "mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-normal focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white";
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/40 flex items-start sm:items-center justify-center px-3 pt-10 sm:p-3">
+      <div className="bg-white text-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-4 space-y-2.5 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <h3 className="font-bold text-base">👤 {first ? "Welcome, " + me.name + " — your details" : "My details"}</h3>
+            <p className="text-xs text-slate-500">{first ? "Please check and fill in your details. You only need to do this once." : "Keep your contact details up to date."}</p>
+          </div>
+          {!first && <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 text-lg leading-none">×</button>}
+        </div>
+        <label className="block text-xs font-semibold text-slate-600">User name
+          <div className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-normal bg-slate-100 text-slate-500">{me.name}</div>
+          <span className="block text-[11px] font-normal text-slate-400 mt-0.5">How you sign in and appear on the rota. Only the admin can change it.</span></label>
+        <label className="block text-xs font-semibold text-slate-600">Full name *<input value={f.fullName} onChange={e => set("fullName", e.target.value)} placeholder="e.g. Priya Lakshmi Sharma" className={ic}/></label>
+        <label className="block text-xs font-semibold text-slate-600">Email *<input type="email" value={f.email} onChange={e => set("email", e.target.value)} placeholder="your@email.com" className={ic}/></label>
+        <label className="block text-xs font-semibold text-slate-600">Phone *<input type="tel" value={f.phone} onChange={e => set("phone", e.target.value)} placeholder="e.g. 07700 900000" className={ic}/></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block text-xs font-semibold text-slate-600">Area<input value={f.area} onChange={e => set("area", e.target.value)} className={ic}/></label>
+          <label className="block text-xs font-semibold text-slate-600">Town / city<input value={f.city} onChange={e => set("city", e.target.value)} className={ic}/></label>
+        </div>
+        {err && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{err}</div>}
+        <div className="flex gap-2 pt-0.5">
+          <button onClick={first ? onLater : onClose} className="flex-1 bg-slate-100 text-slate-600 rounded-lg py-2 text-sm font-semibold">{first ? "Later" : "Cancel"}</button>
+          <button onClick={save} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg py-2 text-sm font-bold">Save</button>
+        </div>
+        <p className="text-[11px] text-slate-400 leading-snug">You can sign in with your user name or this email, and your PIN.</p>
+      </div>
+    </div>);
+}
+
+function ChangePinDialog({ name, roleLabel: role, onClose, showToast, onDetails }) {
   const [cur, setCur] = useState(""), [pin1, setPin1] = useState(""), [pin2, setPin2] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const digits = v => v.replace(/\D/g, "").slice(0, 8);
@@ -273,6 +282,7 @@ function ChangePinDialog({ name, roleLabel: role, onClose, showToast }) {
           <div className="flex-1 min-w-0">
             <h3 className="font-bold text-base">🔑 Change PIN</h3>
             <p className="text-xs text-slate-500 truncate">{name} · {role}</p>
+            {onDetails && <button onClick={onDetails} className="mt-1 text-xs font-semibold text-indigo-600 underline">👤 My details (name, email, phone)</button>}
           </div>
           <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 text-lg leading-none">×</button>
         </div>
@@ -1765,6 +1775,8 @@ function App() {
   }, [userRole]);
 
   const [pinOpen, setPinOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);   // "My details" from the header
+  const [detailsLater, setDetailsLater] = useState(() => { try { return sessionStorage.getItem("rota-details-later") === "1"; } catch (e) { return false; } });
   const [adminAllowed, setAdminAllowed] = useState(false);   // signed in as an admin (may be in Rota only mode)
   const [modeAsk, setModeAsk] = useState(false), [unlockOpen, setUnlockOpen] = useState(false);
   const lastAct = useRef(Date.now());
@@ -1795,6 +1807,19 @@ function App() {
 
   // ── Role flags ────────────────────────────────────────────────────────────
   const isAdmin      = userRole === "admin";
+  // Registrations waiting for an admin (supabase/register-link.sql)
+  const [claims, setClaims] = useState([]);
+  const loadClaims = React.useCallback(() => {
+    if (!isAdmin || !isConfigured() || !DB.token) { setClaims([]); return; }
+    DB.rpc("rota_signups_list", { p_token: DB.token }).then(r => setClaims(r && Array.isArray(r.items) ? r.items : [])).catch(() => setClaims([]));
+  }, [isAdmin]);
+  useEffect(() => {
+    loadClaims();
+    if (!isAdmin) return;
+    const t = setInterval(loadClaims, 60 * 1000);
+    window.addEventListener("rota-refresh", loadClaims);
+    return () => { clearInterval(t); window.removeEventListener("rota-refresh", loadClaims); };
+  }, [isAdmin, loadClaims]);
   const isRotaLead   = userRole === "rota-lead";
   const isSecondary  = userRole === "secondary";
   const isVolunteer  = userRole === "volunteer";
@@ -1873,7 +1898,7 @@ function App() {
 
   // ── Badge counts ──────────────────────────────────────────────────────────
   // For managers: pending volunteer responses (actInterest pending) + new general offers
-  const pendingApprovals = members.filter(function(m){return m.approved===false;}).length;
+  const pendingApprovals = members.filter(function(m){return m.approved===false;}).length + (isAdmin ? claims.length : 0);
   const totalPendingRequests = Object.values(rotas).reduce((s,r) =>
     s + (r.slotRequests||[]).filter(x=>x.status==="pending").length
       + Object.values(r.actInterest||{}).filter(x=>x.status==="pending").length, 0)
@@ -1986,6 +2011,8 @@ function App() {
     : { icon:"🙋", label:"Volunteer",     cls:"bg-indigo-500 bg-opacity-60 border-indigo-400 border-opacity-40 text-indigo-100", avatar:"bg-sky-300 text-sky-950", role:"text-sky-200" };
   const userName = currentUser?.name || "Admin";
   const canChangePin = isConfigured() && !!(currentUser && currentUser.memberId);
+  const meRec = currentUser && currentUser.memberId ? members.find(m => m.id === currentUser.memberId) : null;
+  const detailsMissing = !!(meRec && canChangePin && !meRec.detailsDone && (!(meRec.fullName || "").trim() || !(meRec.email || "").trim() || !(meRec.phone || "").trim()));
   const initials = userName.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 
   return (
@@ -2014,7 +2041,11 @@ function App() {
                   <span className={"text-[10px] md:text-[11px] font-semibold mt-0.5 truncate " + roleBadge.role}>{roleBadge.label}</span>
                 </span>
               </button>
-              {pinOpen && <ChangePinDialog name={userName} roleLabel={roleBadge.label} onClose={() => setPinOpen(false)} showToast={showToast}/>}
+              {pinOpen && <ChangePinDialog name={userName} roleLabel={roleBadge.label} onClose={() => setPinOpen(false)} showToast={showToast}
+                onDetails={meRec ? () => { setPinOpen(false); setDetailsOpen(true); } : null}/>}
+              {meRec && (detailsOpen || (detailsMissing && !detailsLater)) && <MyDetailsDialog me={meRec} members={members} upMembers={upMembers} showToast={showToast}
+                first={!detailsOpen} onClose={() => setDetailsOpen(false)}
+                onLater={() => { try { sessionStorage.setItem("rota-details-later", "1"); } catch (e) {} setDetailsLater(true); }}/>}
               {adminAllowed && (isAdmin
                 ? <button onClick={() => lockAdmin("🔒 Rota only — Admin and Finance locked")} title="Lock Admin and Finance (Rota only)"
                     className="h-9 px-2.5 flex items-center gap-1 rounded-full bg-white/10 border border-white/20 text-indigo-100 hover:bg-white/20 hover:text-white flex-shrink-0 text-xs font-bold">🔒<span className="hidden sm:inline">Rota only</span></button>
@@ -2089,7 +2120,7 @@ function App() {
         {subTab==="Dashboard"    && <Dashboard specials={specials} generalOffers={generalOffers} hundi={hundi} budgets={budgets} cashInHand={cashInHand} allSlots={allSlots} rotas={rotas} members={members} activities={activities} config={config} setTab={setTab} sponsorships={sponsorships} prasadham={prasadham} priests={priests} rotaSheets={rotaSheets} itineraries={itineraries} fbQuestions={fbQuestions} sevas={sevas} standingOrders={standingOrders}/>}
         {subTab==="Rota Calendar"&& <RotaCalendarWithSettings allSlots={allSlots} rotas={rotas} upRotas={upRotas} members={members} activities={activities} config={config} upConfig={upConfig} specials={specials} upSpecials={upSpecials} showToast={showToast} isAdmin={isAdmin} isRotaLead={isRotaLead} currentUser={currentUser} priests={priests} prasadham={prasadham} itineraries={itineraries} sponsorships={sponsorships} rotaSheets={rotaSheets}/>}
         {subTab==="Pooja Bookings" && canManage && <MDBookings generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors} userName={(currentUser && currentUser.name) || ""} isAdmin={isAdmin}/>}
-        {subTab==="Requests"     && canManage && <RequestsInbox rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage} visitors={visitors} upVisitors={upVisitors}/>}
+        {subTab==="Requests"     && canManage && <RequestsInbox claims={isAdmin ? claims : []} reloadClaims={loadClaims} rotas={rotas} upRotas={upRotas} allSlots={allSlots} members={members} upMembers={upMembers} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} showToast={showToast} currentUser={currentUser} isAdmin={isAdmin} canManage={canManage} visitors={visitors} upVisitors={upVisitors}/>}
         {subTab==="My Requests"  && <VolunteerRequests members={members} rotas={rotas} upRotas={upRotas} allSlots={allSlots} activities={activities} generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} currentUser={currentUser} showToast={showToast}/>}
         {subTab==="Services"        && <VolunteerServices sevas={sevas} onBook={id => { BOOK_START.serviceId = id; setTab("Book Pooja"); window.scrollTo(0, 0); }}/>}
         {subTab==="Temple Schedule" && <VolunteerItinerary itineraries={itineraries} config={config}/>}
@@ -2462,10 +2493,10 @@ function AuthScreen({ authMode, setAuthMode, members, upMembers, config, onLogin
               <div className="text-center py-6 space-y-4">
                 <div className="text-5xl">⏳</div>
                 <h2 className="text-xl font-bold text-slate-800">Request Submitted!</h2>
-                <p className="text-sm text-slate-600">Your registration has been sent to the admin for approval.</p>
+                <p className="text-sm text-slate-600">Your registration has been sent to the admin for approval. If you're already on the rota, the admin links it to your existing details, so your user name and role stay as they are.</p>
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 text-left space-y-1.5">
                   <p className="font-bold mb-1">What happens next?</p>
-                  <p>• Admin reviews your request in Master Data</p>
+                  <p>• The admin checks your request</p>
                   <p>• Once approved, sign in with your email and PIN</p>
                   <p>• If declined, you can re-apply with the same email</p>
                 </div>
@@ -4442,7 +4473,57 @@ function VolOpenCard({ item, onRespond }) {
 
 // ─── Requests Inbox ──────────────────────────────────────────────────────────
 
-function RequestsInbox({ rotas, upRotas, allSlots, members, upMembers, activities, generalOffers, upGeneralOffers, showToast, currentUser, isAdmin, canManage=true, visitors=[], upVisitors }) {
+function SignupRequests({ claims = [], members = [], showToast, reload }) {
+  const [busy, setBusy] = useState(""), [pick, setPick] = useState({}), [uname, setUname] = useState({});
+  if (!claims.length) return null;
+  const sorted = members.filter(m => m.approved !== "rejected").slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const act = async (c, action) => {
+    const who = action === "link" ? members.find(x => x.id === pick[c.id]) : null;
+    setBusy(c.id);
+    try {
+      const r = await DB.rpc("rota_signup_resolve", { p_token: DB.token, p_id: c.id, p_action: action, p_member: who ? who.id : null,
+                                                      p_username: action === "new" ? (c.id in uname ? uname[c.id] : c.name.split(" ")[0]).trim() : null });
+      if (r && r.error) showToast(r.error === "session" ? "Session expired — please sign in again" : r.error, "error");
+      else showToast(action === "link" ? c.email + " now signs in as " + who.name + " (" + roleLabel(who.role) + ")"
+                   : action === "new" ? c.name + " added as a new volunteer" : "Registration declined");
+      if (r && r.error) { setBusy(""); return; }
+    } catch (e) { showToast(e.message, "error"); }
+    setBusy(""); reload(); window.dispatchEvent(new Event("rota-refresh"));
+  };
+  return (
+    <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+      <div className="px-5 py-3 border-b border-indigo-100 bg-indigo-50 flex items-center gap-2">
+        <span className="text-lg">🔑</span>
+        <span className="font-bold text-slate-800">New registrations</span>
+        <span className="bg-indigo-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">{claims.length}</span>
+      </div>
+      <p className="px-5 pt-3 text-xs text-slate-500">Choose who each person is. If they're already in Members, they sign in to that record: the user name, role and rota places stay exactly as you set them, and their full name, email, phone and PIN are added.</p>
+      <div className="divide-y divide-slate-100">
+        {claims.map(c => { const sel = c.id in pick ? pick[c.id] : (c.suggest || ""); const m = members.find(x => x.id === sel); return (
+          <div key={c.id} className="px-5 py-4 space-y-2">
+            <div className="text-sm"><span className="text-xs text-slate-400">Full name </span><b>{c.name}</b> <span className="text-slate-500">· {c.email}{c.phone ? " · " + c.phone : ""}{(c.area || c.city) ? " · " + [c.area, c.city].filter(Boolean).join(", ") : ""}</span></div>
+            <label className="block text-xs font-semibold text-slate-600">Who is this?
+              <select value={sel} onChange={e => setPick({ ...pick, [c.id]: e.target.value })} className="mt-1 block w-full sm:w-96 border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white font-normal">
+                <option value="">— choose —</option>
+                <option value="__new">➕ A new volunteer</option>
+                {sorted.map(x => <option key={x.id} value={x.id}>{x.name} — {[x.isAdmin ? "Admin" : "", roleLabel(x.role), x.email ? "has sign-in " + x.email : "no sign-in yet"].filter(Boolean).join(" · ")}{x.id === c.suggest ? "  (possible match)" : ""}</option>)}
+              </select>
+            </label>
+            {m && <p className="text-xs text-indigo-800">They'll sign in as <b>{m.name}</b> ({[m.isAdmin ? "Admin" : "", roleLabel(m.role)].filter(Boolean).join(" · ")}){m.email ? " — replaces the email " + m.email : ""}.</p>}
+            {sel === "__new" && <label className="block text-xs font-semibold text-slate-600">User name for this new volunteer (what they sign in with and appear as on the rota)
+              <input value={c.id in uname ? uname[c.id] : c.name.split(" ")[0]} onChange={e => setUname({ ...uname, [c.id]: e.target.value })}
+                className="mt-1 block w-full sm:w-64 border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white font-normal"/></label>}
+            <div className="flex flex-wrap gap-2">
+              <button disabled={!!busy || !sel} onClick={() => { if (sel === "__new") act(c, "new"); else { pick[c.id] = sel; act(c, "link"); } }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50">✓ Approve{m ? " as " + m.name : sel === "__new" ? " as new volunteer" : ""}</button>
+              <button disabled={!!busy} onClick={() => act(c, "decline")} className="bg-red-50 border border-red-200 text-red-600 text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50">✗ Decline</button>
+            </div>
+          </div>); })}
+      </div>
+    </div>);
+}
+
+function RequestsInbox({ claims = [], reloadClaims = () => {}, rotas, upRotas, allSlots, members, upMembers, activities, generalOffers, upGeneralOffers, showToast, currentUser, isAdmin, canManage=true, visitors=[], upVisitors }) {
   // canManage = admin or rota-lead (both see action panel)
   // isAdmin distinguishes admin from rota-lead for display only
   const [filter, setFilter]       = useState("all");
@@ -4605,9 +4686,6 @@ function RequestsInbox({ rotas, upRotas, allSlots, members, upMembers, activitie
   var pendingMembers = (members||[]).filter(function(m){ return m.approved === false; });
   var rejectedMembers = (members||[]).filter(function(m){ return m.approved === "rejected"; });
 
-  var [mergeAsk, setMergeAsk] = useState(null);   // id of the registration being merged
-  var existingFor = function(m) { return (members||[]).filter(function(x){ return x.approved !== false && x.approved !== "rejected" && sameMember(m, x); })
-    .sort(function(a, b){ return memberRank(b) - memberRank(a); })[0]; };
   var approveMember = function(id) {
     var updated = members.map(function(m){ return m.id===id ? {...m, approved:true} : m; });
     upMembers(updated);
@@ -4623,6 +4701,8 @@ function RequestsInbox({ rotas, upRotas, allSlots, members, upMembers, activitie
     <div className="space-y-4 max-w-4xl">
 
       {isAdmin && upVisitors && <VisitorVolunteerRequests visitors={visitors} upVisitors={upVisitors} members={members} currentUser={currentUser} showToast={showToast}/>}
+
+      {isAdmin && <SignupRequests claims={claims} members={members} showToast={showToast} reload={reloadClaims}/>}
 
       {/* ── Registration Requests (admin only) ── */}
       {isAdmin && (pendingMembers.length > 0 || rejectedMembers.length > 0) && (
@@ -4649,16 +4729,10 @@ function RequestsInbox({ rotas, upRotas, allSlots, members, upMembers, activitie
                       {(m.area||m.city) && <span>📍 {[m.area,m.city].filter(Boolean).join(", ")}</span>}
                     </div>
                     <div className="text-xs text-amber-600 mt-1 font-medium">⏳ Pending approval</div>
-                    {existingFor(m) && <div className="mt-2 text-xs bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 text-indigo-800">
-                      🔗 Looks like existing member <b>{existingFor(m).name}</b> ({memberTag(existingFor(m))}).
-                      {mergeAsk !== m.id && <button onClick={function(){ setMergeAsk(m.id); }} className="ml-1 font-bold underline">Approve & merge</button>}
-                    </div>}
-                    {mergeAsk === m.id && existingFor(m) && <MergeConfirm keep={existingFor(m)} drop={m} approving showToast={showToast}
-                      onDone={function(){ setMergeAsk(null); }} onCancel={function(){ setMergeAsk(null); }}/>}
                   </div>
                   <div className="flex gap-2 flex-shrink-0">
                     <button onClick={function(){approveMember(m.id);}}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">{existingFor(m) ? "✓ Approve as new" : "✓ Approve"}</button>
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">✓ Approve</button>
                     <button onClick={function(){declineMember(m.id);}}
                       className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-bold px-3 py-1.5 rounded-lg">✗ Decline</button>
                   </div>
@@ -8500,15 +8574,6 @@ function MDFinance({ rotaSheets=[], hundi=[], upHundi, showToast, generalOffers=
 const IMPORT_NOTE = /imported from|contact (info|information|details)/i;
 const cleanNotes = t => ((t || "").match(/[^.!?\n]+[.!?]*/g) || []).map(x => x.trim()).filter(x => x && !IMPORT_NOTE.test(x)).join(" ");
 function MDMembers({ members, upMembers, showToast, config={}, visitors=[], upVisitors=null, isAdmin=false }) {
-  // Possible duplicates: keep the higher role (then the older record), fold in the other
-  const [dupAsk, setDupAsk] = useState(null);
-  const dupPairs = [];
-  if (isAdmin) members.forEach((a, i) => members.forEach((b, j) => {
-    if (j <= i || a.approved === "rejected" || b.approved === "rejected" || !sameMember(a, b)) return;
-    const keepA = memberRank(a) !== memberRank(b) ? memberRank(a) > memberRank(b) : true;   // same rank: the older record (sign-ups are added last)
-    dupPairs.push(keepA ? { keep: a, drop: b } : { keep: b, drop: a });
-  }));
-  const notSame = p => { upMembers(members.map(x => x.id === p.keep.id ? { ...x, notDup: [...new Set([...(x.notDup || []), p.drop.id])] } : x)); showToast("Marked as different people"); };
   const visitorCount = visitors.length;
   // Visitors (from the QR code) show in the same list, tagged "Visitor"
   const vRows = visitors.slice().sort((a, b) => String(b.joinedAt || "").localeCompare(String(a.joinedAt || "")))
@@ -8613,7 +8678,11 @@ function MDMembers({ members, upMembers, showToast, config={}, visitors=[], upVi
             {editId && <button onClick={()=>{ cancel(); setFormOpen(false); }} className="text-xs text-slate-400 hover:text-slate-600">✕ Cancel</button>}
           </div>
           {(formOpen || editId) && (<>
-          <Field label="Name * (user name)"  value={form.name}  onChange={v=>setForm({...form,name:v})}  placeholder="e.g. Priya"/>
+          {editId && !isAdmin
+            ? <div><label className="text-xs font-medium text-slate-500 mb-1 block">Name (user name)</label>
+                <div className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-100 text-slate-600">{form.name}</div>
+                <p className="text-[11px] text-slate-400 mt-1">Only an admin can change a member's name.</p></div>
+            : <Field label="Name * (user name)"  value={form.name}  onChange={v=>setForm({...form,name:v})}  placeholder="e.g. Priya"/>}
           <Field label="Full name (as on standing orders / bank)" value={form.fullName||""} onChange={v=>setForm({...form,fullName:v})} placeholder="e.g. Priya Lakshmi Sharma"/>
           <Field label="Email"        type="email" value={form.email} onChange={v=>setForm({...form,email:v})} placeholder="priya@example.com"/>
           <Field label="Phone"        value={form.phone} onChange={v=>setForm({...form,phone:v})} placeholder="+44 7700 900000"/>
@@ -8648,19 +8717,6 @@ function MDMembers({ members, upMembers, showToast, config={}, visitors=[], upVi
         </div>
       </div>
       <div className="md:col-span-3 order-1 space-y-3">
-        {dupPairs.length > 0 && <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
-          <div className="font-bold text-amber-800 text-sm">⚠️ Possible duplicates ({dupPairs.length})</div>
-          <p className="text-xs text-amber-700">Usually someone already in Members who registered in the app as well. They'll sign in to whichever record has their email.</p>
-          {dupPairs.map(p => { const k = p.keep.id + "|" + p.drop.id; return (
-            <div key={k} className="bg-white rounded-xl border border-amber-100 px-3 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="flex-1 min-w-0"><b>{p.keep.name}</b> <span className="text-slate-500">({memberTag(p.keep)})</span> and <b>{p.drop.name}</b> <span className="text-slate-500">({memberTag(p.drop)})</span></span>
-                {dupAsk !== k && <><button onClick={() => setDupAsk(k)} className="bg-indigo-600 text-white font-bold px-3 py-1 rounded-lg">Merge</button>
-                  <button onClick={() => notSame(p)} className="border border-slate-300 px-3 py-1 rounded-lg">Not the same</button></>}
-              </div>
-              {dupAsk === k && <MergeConfirm keep={p.keep} drop={p.drop} showToast={showToast} onDone={() => setDupAsk(null)} onCancel={() => setDupAsk(null)}/>}
-            </div>); })}
-        </div>}
         <button onClick={()=>setListOpen(!listOpen)} className="w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center gap-2 md:gap-3 text-left">
           <h2 className="font-bold text-slate-800 text-base flex-1 whitespace-nowrap">👥 Members</h2>
           <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-1 rounded-lg font-semibold whitespace-nowrap">{primary} Rota Leads</span>

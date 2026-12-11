@@ -205,7 +205,7 @@ create or replace function public._rota_audit_attempt() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_kind text := split_part(new.ident, ':', 1); v_rest text := substr(new.ident, length(split_part(new.ident, ':', 1)) + 2);
 begin
-  if v_kind = 'login' then return null; end if;   -- rota_login records its own, with the reason
+  if v_kind in ('login', 'register') then return null; end if;   -- recorded by rota_login / rota_register themselves
   perform _rota_audit_add(current_setting('rota.member', true), current_setting('rota.admin', true) = 'yes', 'server',
     case v_kind when 'pin' then 'Wrong current PIN'
                 when 'resetfail' then 'Failed PIN reset' when 'question' then 'Forgot PIN looked up'
