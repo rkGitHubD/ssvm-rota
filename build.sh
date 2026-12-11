@@ -35,7 +35,11 @@ css = open("build/tailwind.css", encoding="utf-8").read() + open("build/custom.c
 js = open("build/app.js", encoding="utf-8").read().replace("</script", "<\\/script")
 # Build id from the page's content: the app compares it with docs/version.json to offer updates
 build = hashlib.sha1((css + js).encode("utf-8")).hexdigest()[:12]
-open("docs/version.json", "w", encoding="utf-8").write(json.dumps({"build": build}))
+# Release number: the newest entry in releases.json (add one for every deploy)
+releases = json.load(open("releases.json", encoding="utf-8"))
+release = releases[0]["release"]
+open("docs/version.json", "w", encoding="utf-8").write(json.dumps({"build": build, "release": release}))
+rel_js = json.dumps(releases[:30]).replace("</", "<\\/")
 html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -56,7 +60,7 @@ html = f"""<!DOCTYPE html>
 </head>
 <body class="bg-slate-50">
 <div id="root"></div>
-<script>window.APP_BUILD = "{build}";</script>
+<script>window.APP_BUILD = "{build}"; window.APP_RELEASE = "{release}"; window.APP_RELEASES = {rel_js};</script>
 <script>{js}</script>
 </body>
 </html>
