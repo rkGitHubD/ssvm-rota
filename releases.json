@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.4",
+    "date": "2026-12-11",
+    "notes": "Your details: phone is optional; the window only asks while full name or email is missing"
+  },
+  {
     "release": "1.3",
     "date": "2026-12-11",
     "notes": "Invited members sign in with their user name and PIN and fill in 'Your details' (full name, email, phone; user name greyed out). New people's registrations wait for the admin, who chooses who each person is. Only an admin can change a user name. Merge buttons from 1.2 removed"

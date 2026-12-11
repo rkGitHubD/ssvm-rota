@@ -219,7 +219,6 @@ function MyDetailsDialog({ me, members = [], upMembers, onClose, onLater, showTo
     const email = f.email.trim().toLowerCase();
     if (!f.fullName.trim()) return setErr("Please enter your full name");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setErr("Please enter a valid email address");
-    if (f.phone.replace(/\D/g, "").length < 10) return setErr("Please enter your phone number");
     if (members.some(m => m.id !== me.id && (m.email || "").trim().toLowerCase() === email)) return setErr("Another member already uses that email — please use your own, or ask the admin");
     upMembers(members.map(m => m.id === me.id ? { ...m, fullName: f.fullName.trim(), email, phone: f.phone.trim(), area: f.area.trim(), city: f.city.trim(), detailsDone: true } : m));
     showToast("Your details are saved");
@@ -241,7 +240,7 @@ function MyDetailsDialog({ me, members = [], upMembers, onClose, onLater, showTo
           <span className="block text-[11px] font-normal text-slate-400 mt-0.5">How you sign in and appear on the rota. Only the admin can change it.</span></label>
         <label className="block text-xs font-semibold text-slate-600">Full name *<input value={f.fullName} onChange={e => set("fullName", e.target.value)} placeholder="e.g. Priya Lakshmi Sharma" className={ic}/></label>
         <label className="block text-xs font-semibold text-slate-600">Email *<input type="email" value={f.email} onChange={e => set("email", e.target.value)} placeholder="your@email.com" className={ic}/></label>
-        <label className="block text-xs font-semibold text-slate-600">Phone *<input type="tel" value={f.phone} onChange={e => set("phone", e.target.value)} placeholder="e.g. 07700 900000" className={ic}/></label>
+        <label className="block text-xs font-semibold text-slate-600">Phone (optional)<input type="tel" value={f.phone} onChange={e => set("phone", e.target.value)} placeholder="e.g. 07700 900000" className={ic}/></label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-semibold text-slate-600">Area<input value={f.area} onChange={e => set("area", e.target.value)} className={ic}/></label>
           <label className="block text-xs font-semibold text-slate-600">Town / city<input value={f.city} onChange={e => set("city", e.target.value)} className={ic}/></label>
@@ -2012,7 +2011,7 @@ function App() {
   const userName = currentUser?.name || "Admin";
   const canChangePin = isConfigured() && !!(currentUser && currentUser.memberId);
   const meRec = currentUser && currentUser.memberId ? members.find(m => m.id === currentUser.memberId) : null;
-  const detailsMissing = !!(meRec && canChangePin && !meRec.detailsDone && (!(meRec.fullName || "").trim() || !(meRec.email || "").trim() || !(meRec.phone || "").trim()));
+  const detailsMissing = !!(meRec && canChangePin && !meRec.detailsDone && (!(meRec.fullName || "").trim() || !(meRec.email || "").trim()));
   const initials = userName.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 
   return (
