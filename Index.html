@@ -2627,10 +2627,14 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         // The temple bag stays with the last Rota Lead until this rota: the latest earlier rota day with a lead
         const bagSlot = allSlots.filter(s => ymdOf(s.date) < nextDateStr && (rotas[s.key] || {}).lead && (rotas[s.key] || {}).lead !== COMMITTEE).slice(-1)[0];
         const lastSheet = rotaSheets.filter(sh => sh.date && ymdOf(sh.date) < nextDateStr).sort((a, b) => ymdOf(a.date).localeCompare(ymdOf(b.date))).slice(-1)[0];
+        // The last sheet's list, then each event's extra items tagged with the event (no repeats)
         const buyList = (((lastSheet || {}).toBuy) || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
-        events.forEach(e => (e.toBuy || "").split(/[\n,]+/).map(x => x.trim()).filter(Boolean)
-          .forEach(x => { if (!buyList.some(y => y.toLowerCase() === x.toLowerCase())) buyList.push(x); }));
-        const toBuy = buyList.join(", ") || "None";
+        const seen = buyList.map(y => y.toLowerCase()), extras = [];
+        events.forEach(e => { const add = (e.toBuy || "").split(/[\n,]+/).map(x => x.trim())
+            .filter(x => x && !seen.includes(x.toLowerCase()) && seen.push(x.toLowerCase()));
+          if (add.length) extras.push(add.join(", ") + " (" + e.title + ")"); });
+        const toBuy = extras.length ? (buyList.length ? buyList.join(", ") : "Regular pooja items") + ", plus " + extras.join("; ")
+          : buyList.join(", ") || "None";
         const bagAt = bagSlot ? getName(rotas[bagSlot.key].lead) + "'s" : "";   // "Ramki's"
         const leadPhone = r.lead ? waNumber((findMember(members, r.lead) || {}).phone) : "";
         // The Sankalpam message for the Rota Lead (gothram, nakshatram and family; never phone or email)
