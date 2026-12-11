@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.2",
+    "date": "2026-12-11",
+    "notes": "Approve & merge: spots when a registration is someone already in Members (same name, phone or email) and merges them, keeping their role; Members lists possible duplicates"
+  },
+  {
     "release": "1.1",
     "date": "2026-12-11",
     "notes": "Sign-in screen no longer shows \"Powered by\"; release number stays"

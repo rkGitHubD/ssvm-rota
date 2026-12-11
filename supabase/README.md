@@ -13,6 +13,7 @@ Run each file in Supabase → SQL Editor → New query → paste the whole file 
 5b. `donor-master-private.sql` — donors' Gift Aid address and notes, and monthly standing orders, for admins only
 5c. `visitors.sql` — visitor QR code: newcomers see the temple pages without signing in, register for WhatsApp/weekly email, ask to volunteer, book a pooja, give feedback
 5d. `audit-log.sql` — audit log: sign-ins, failed sign-ins, every saved change and screen actions; nobody can edit or delete it. Run it last, and again if pin-reset.sql or lockdown.sql is ever re-run (they replace rota_login / _rota_session)
+5e. `member-merge.sql` — Approve & merge: folds an app registration into the member it duplicates (admins only); run after audit-log.sql
 6. `first-admin.sql` — lets the first admin in
 
 Then:
