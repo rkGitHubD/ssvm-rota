@@ -790,6 +790,37 @@ const addHours = (t, hrs) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(t || ""); 
 const pad5 = t => { const m = /^(\d{1,2})[:.](\d{2})/.exec(t || ""); return m ? m[1].padStart(2, "0") + ":" + m[2] : ""; };
 const templeClose = config => pad5((config || {}).closeTime) || "20:00";   // temple closing time on event days
 const REGULAR_POOJA = "Regular pooja";
+// "10:00 AM", "6.30pm", "18:30" → "HH:MM" (24h); "" if not a time
+const to24 = t => { const m = /^\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i.exec(t || ""); if (!m) return "";
+  let h = +m[1]; const mi = m[2] || "00", ap = (m[3] || "").toLowerCase()[0];
+  if (!m[2] && !ap) return ""; if (ap === "p" && h < 12) h += 12; if (ap === "a" && h === 12) h = 0;
+  return h > 23 || +mi > 59 ? "" : String(h).padStart(2, "0") + ":" + mi; };
+// The events of one day from its published event records: each order-of-service row with a time is an event
+// (start, end, note); a record without timed rows is one event. Sorted by start.
+const dayEventList = (recs, config) => {
+  const out = [];
+  (recs || []).forEach(rec => {
+    const rows = (rec.items || []).filter(x => x.name && to24(x.time));
+    if (rows.length) rows.forEach((x, i) => { const st = to24(x.time), nx = rows[i + 1] ? to24(rows[i + 1].time) : "";
+        out.push({ title: x.name, st, en: to24(x.end) || (nx > st ? nx : "") || pad5(rec.endTime) || poojaEnd(st, config), note: (x.notes || "").trim() }); });
+    else { const st = to24(rec.time); out.push({ title: rec.title || "Event", st, en: st ? poojaEnd(st, config, rec.endTime) : "", note: (rec.description || "").trim() }); }
+  });
+  return out.sort((a, b) => (a.st || "99").localeCompare(b.st || "99"))
+    .map(e => ({ ...e, time: e.st ? fmt12(e.st) + (e.en ? "–" + fmt12(e.en) : "") : "" }));
+};
+// Checks a day's events: problems that stop saving, and whether they finish before the temple closes
+const checkDayEvents = (rows, closeT) => {
+  const errs = [], ev = rows.filter(x => x.name.trim() || x.time || x.end);
+  ev.forEach((x, i) => { const n = x.name.trim() || "Event " + (i + 1);
+    if (!x.name.trim()) errs.push("Event " + (i + 1) + " needs a name");
+    if (!x.time || !x.end) errs.push(n + ": enter both the start and the end time");
+    else if (x.end <= x.time) errs.push(n + ": the end time must be after the start time"); });
+  const timed = ev.filter(x => x.time && x.end && x.end > x.time).slice().sort((a, b) => a.time.localeCompare(b.time));
+  timed.forEach((x, i) => { const nx = timed[i + 1]; if (nx && nx.time < x.end) errs.push((x.name.trim() || "An event") + " (" + fmt12(x.time) + "–" + fmt12(x.end) + ") overlaps " + (nx.name.trim() || "the next event") + " (" + fmt12(nx.time) + ")"); });
+  const last = timed.reduce((a, x) => (x.end > a ? x.end : a), "");
+  const gaps = timed.map((x, i) => timed[i + 1] && timed[i + 1].time > x.end ? fmt12(x.end) + "–" + fmt12(timed[i + 1].time) : "").filter(Boolean);
+  return { errs, count: ev.length, first: timed.length ? timed[0].time : "", last, early: !!(last && last < closeT), late: !!(last && last > closeT), gaps };
+};
 const poojaEnd = (start, config, end) => { if (pad5(end)) return pad5(end); const usual = addHours(config.startTime, config.duration);
   const own = addHours(start, config.duration), us = pad5(config.startTime);
   if (!usual || !pad5(start) || (us && own < us)) return own;      // a separate (e.g. morning) pooja: its own hours
@@ -2571,22 +2602,23 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
         const evStart = it => it.time || ((it.items || []).find(x => x.time) || {}).time || "";
         const dayEvents = poojaIt ? itineraries.filter(x => x.published && x.date === nextDateStr && !isClosure(x))
           .sort((a, b) => (pad5(evStart(a)) || "99").localeCompare(pad5(evStart(b)) || "99")) : [];
-        const evTitles = dayEvents.map(x => (x.title || "").trim().toLowerCase());
-        const events = dayEvents.map(x => { const st = evStart(x) || (dayEvents.length === 1 ? usualStart : ""), en = st ? poojaEnd(st, config, x.endTime) : "";
-            return { title: x.title || "Pooja", st, en, time: st ? fmt12(st) + (en ? "–" + fmt12(en) : "") : "", items: (x.items || []).filter(y => y.name) }; })
-          .concat(specialNames.filter(n => !evTitles.includes(n.trim().toLowerCase())).map(n => ({ title: n, time: "", items: [] })));
-        // Events finishing before the temple closes: Regular pooja until closing time
+        // The day's special events (every published event record, each timed row an event), earliest first
+        const events = dayEventList(dayEvents, config);
+        const evFirst = events.map(e => e.st || "").filter(Boolean).reduce((a, b) => (!a || b < a ? b : a), "");
         const evLast = events.map(e => e.en || "").reduce((a, b) => (b > a ? b : a), "");
+        // Events finishing before the temple closes: Regular pooja until closing time (not counted as an event)
         const closeT = templeClose(config);
-        if (dayEvents.length && evLast && evLast < closeT)
-          events.push({ title: REGULAR_POOJA, st: evLast, en: closeT, time: fmt12(evLast) + "–" + fmt12(closeT), items: [], auto: true });
-        const multiEvents = events.length > 1;
-        const poojaTitle = multiEvents ? events.filter(e => !e.auto).map(e => e.title).join(" · ") : (poojaIt && poojaIt.title) || specialNames[0] || "";
-        const startT = (poojaIt && evStart(poojaIt)) || usualStart;
-        const endT = multiEvents ? events.map(e => e.en || "").reduce((a, b) => (b > a ? b : a), poojaEnd(startT, config, poojaIt && poojaIt.endTime))
-          : poojaEnd(startT, config, poojaIt && poojaIt.endTime);
+        const dayEnd = evLast && evLast > closeT ? evLast : closeT;   // the day finishes by closing time, or later if an event runs on
+        const regular = dayEvents.length ? { text: REGULAR_POOJA + " is also performed as usual — finishes by " + fmt12(dayEnd) } : null;
+        const multiEvents = events.length > 0;
+        const poojaTitle = dayEvents.length ? dayEvents.map(x => x.title).filter(Boolean).join(" · ") : specialNames[0] || "";
+        // Timings: first event's start to last event's end; changed if either differs from the usual
+        const usualEnd = poojaEnd(usualStart, config);
+        const startT = evFirst || usualStart;
+        const endT = evFirst ? dayEnd : usualEnd;
         const timeText = startT ? fmt12(startT) + (endT ? "–" + fmt12(endT) : "") : "";
-        const timeChanged = !!(startT && usualStart && fmt12(startT) !== fmt12(usualStart));
+        const usualText = usualStart ? fmt12(usualStart) + (usualEnd ? "–" + fmt12(usualEnd) : "") : "";
+        const timeChanged = !!(startT && usualStart && timeText !== usualText);
         const poojaItems = poojaIt ? (poojaIt.items || []).filter(x => x.name) : [];
         const sankalpamSp = bookedSponsors.filter(sp => sankalpamText(sp));
         const itemsBy = poojaItemsText(r, getName);
@@ -2621,23 +2653,14 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   e.stopPropagation();
                   var lines = [];
                   lines.push("📅 *"+dateLong+"*");
-                  if (poojaTitle) lines.push("🕉 "+poojaTitle);
                   if (closedOn(itineraries, nextDateStr)) lines.push("🚫 Temple closed"+(dayIt.title ? " — "+dayIt.title : ""));
-                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+fmt12(usualStart)+") · "+config.location);
+                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+usualText+") · "+config.location);
                   else lines.push("🕐 "+timeText+" · "+config.location);
                   if (multiEvents) {
-                    lines.push("");
-                    lines.push("🗓 "+events.length+" events today");
-                    events.forEach(function(ev, i){
-                      lines.push("");
-                      lines.push((i+1)+". *"+ev.title+"*"+(ev.time ? " — "+ev.time : ""));
-                      ev.items.forEach(function(x){ lines.push("   • "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
-                    });
-                  } else if (poojaItems.length) {
-                    lines.push("");
-                    lines.push("📋 Order of service");
-                    poojaItems.forEach(function(x){ lines.push("• "+(x.time ? fmt12(x.time)+" " : "")+x.name); });
-                  }
+                    lines.push("🎉 *Special events"+(poojaTitle ? " — "+poojaTitle : "")+"* ("+events.length+")");
+                    events.forEach(function(ev){ lines.push("• "+(ev.time ? ev.time+" " : "")+ev.title+(ev.note ? " — "+ev.note : "")); });
+                    if (regular) lines.push("🕉 "+regular.text);
+                  } else if (poojaTitle) lines.push("🕉 "+poojaTitle);
                   lines.push("");
                   if (lead)              lines.push("🎯 Rota Lead: "+lead);
                   if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
@@ -2683,18 +2706,16 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                 {!closedOn(itineraries, nextDateStr) && timeText && (
                   <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-xs md:text-sm">
                     {timeChanged
-                      ? <span className="bg-amber-100 border border-amber-300 text-amber-900 rounded-md px-1.5 py-px font-bold">⏰ New time: {timeText} <span className="font-normal">(usually {fmt12(usualStart)})</span></span>
+                      ? <span className="bg-amber-100 border border-amber-300 text-amber-900 rounded-md px-1.5 py-px font-bold">⏰ New time: {timeText} <span className="font-normal">(usually {usualText})</span></span>
                       : <span className="text-slate-600">🕐 {timeText}</span>}
                     <span className="text-slate-400 text-[11px] md:text-xs truncate">📍 {config.location}</span>
                   </div>)}
                 {multiEvents && (
-                  <div className="text-[11px] md:text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 space-y-1">
-                    <div className="font-bold">🗓 {events.length} events today</div>
+                  <div className="text-[11px] md:text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 space-y-0.5">
+                    <div className="font-bold">🎉 Special events ({events.length})</div>
                     {events.map((ev, i) => (
-                      <div key={i}>
-                        <div><b>{i + 1}. {ev.title}</b>{ev.time && <span className="text-orange-700"> · {ev.time}</span>}</div>
-                        {ev.items.length > 0 && <div className="pl-3 text-orange-800">{ev.items.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}</div>}
-                      </div>))}
+                      <div key={i}>• {ev.time && <span className="text-orange-700 font-semibold">{ev.time} </span>}<b>{ev.title}</b>{ev.note && <span className="text-orange-700"> — {ev.note}</span>}</div>))}
+                    {regular && <div className="text-slate-600 pt-0.5 border-t border-orange-200">🕉 {regular.text}</div>}
                   </div>)}
                 {!multiEvents && poojaItems.length > 0 && (
                   <div className="text-[11px] md:text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-md px-2 py-1 truncate md:whitespace-normal" title={poojaItems.map(x => (x.time ? fmt12(x.time) + " " : "") + x.name).join(" · ")}>
@@ -7330,7 +7351,7 @@ function MasterData({ config={}, upConfig, generalOffers=[], upGeneralOffers, me
       {section==="inventory"    && <MDInventory    inventory={inventory} upInventory={upInventory} showToast={showToast}/>}
       {section==="posters"      && <MDPosters poster={poster} upPoster={upPoster} config={config} specials={specials} sponsorships={sponsorships} rotaSheets={rotaSheets} rotas={rotas} prasadham={prasadham} itineraries={itineraries} showToast={showToast}/>}
       {section==="feedback"     && <MDFeedback fb={fbQuestions} upFb={upFbQuestions} showToast={showToast} specials={specials}/>}
-      {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas}/>}
+      {section==="itinerary"    && <MDItinerary    itineraries={itineraries} upItineraries={upItineraries} showToast={showToast} specials={specials} upSpecials={upSpecials} rotas={rotas} config={config}/>}
       {section==="prasadham"   && <MDPrasadham    prasadham={prasadham} upPrasadham={upPrasadham} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
       {section==="priests"     && <MDPriests      priests={priests} upPriests={upPriests} showToast={showToast} rotas={rotas} upRotas={upRotas} specials={specials}/>}
       {section==="bookings"    && <MDBookings     generalOffers={generalOffers} upGeneralOffers={upGeneralOffers} config={config} showToast={showToast} sponsorships={sponsorships} upSponsorships={upSponsorships} sevas={sevas} donors={donors} upDonors={upDonors} userName={userName}/>}
@@ -13547,14 +13568,14 @@ function ItineraryCard({ itin, upcoming }) {
         <div className="flex-1 min-w-0">
           {closed && <div className="text-[11px] font-bold text-red-700 uppercase tracking-wider">Temple closed</div>}
           <div className="font-bold text-slate-800 truncate">{itin.title || "Event"}</div>
-          <div className="text-xs text-slate-500 truncate">{upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + (items.length === 1 ? " item" : " items")}</div>
+          <div className="text-xs text-slate-500 truncate">{itin.auto ? itinWhen(itin) + " · finishes by " + fmt12(itin.endTime) : upcoming ? itinWhen(itin) : (itin.time ? "Starts " + itin.time + " · " : "") + items.length + (items.length === 1 ? " item" : " items")}</div>
         </div>
         <span className={"text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap flex-shrink-0 " + (open ? "bg-white text-slate-600" : "bg-indigo-600 text-white")}>{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
       {open && <>
         {itin.description ? <p className="px-5 pt-3 text-xs text-slate-500">{itin.description}</p> : null}
         <div className="divide-y divide-slate-100">
-          {items.length === 0 && !closed && <div className="px-5 py-4 text-sm text-slate-400">{itin.auto ? "Regular pooja until the temple closes" : "No order of service yet"}</div>}
+          {items.length === 0 && !closed && <div className="px-5 py-4 text-sm text-slate-400">{itin.auto ? REGULAR_POOJA + " is also performed as usual — finishes by " + fmt12(itin.endTime) + "." : "No order of service yet"}</div>}
           {closed && !itin.description && <div className="px-5 py-4 text-sm text-slate-600">The temple is closed on this day — no pooja or rota.</div>}
           {items.map((item, idx) => (
             <div key={idx} className="px-5 py-3 flex items-start gap-4">
@@ -13562,7 +13583,7 @@ function ItineraryCard({ itin, upcoming }) {
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-slate-800 text-sm">{item.name}</div>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  {item.time ? <span className="mr-3">{item.time}</span> : null}
+                  {item.time ? <span className="mr-3">{to24(item.time) ? fmt12(to24(item.time)) + (to24(item.end) ? "–" + fmt12(to24(item.end)) : "") : item.time}</span> : null}
                   {item.notes ? <span>{item.notes}</span> : null}
                 </div>
               </div>
@@ -13586,7 +13607,7 @@ function VolunteerItinerary({ itineraries, config = {} }) {
     const same = dated.filter(x => x.date === it.date && !isClosure(x));
     if (same.length !== dated.filter(x => x.date === it.date).length) return;   // closed that day
     const last = same.map(x => evStart(x) ? poojaEnd(evStart(x), config, x.endTime) : "").reduce((a, b) => (b > a ? b : a), "");
-    if (last && last < closeT) upcoming.push({ id: it.date + "-regular", date: it.date, title: REGULAR_POOJA, time: last, endTime: closeT, items: [], auto: true });
+    if (same.length) upcoming.push({ id: it.date + "-regular", date: it.date, title: REGULAR_POOJA + " — as usual", time: "", endTime: last && last > closeT ? last : closeT, items: [], auto: true });
   });
   const regular = published.filter(it => !it.date);
   if (upcoming.length + regular.length === 0) {
@@ -13617,7 +13638,15 @@ function VolunteerItinerary({ itineraries, config = {} }) {
   );
 }
 
-function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpecials, rotas={} }) {
+function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpecials, rotas={}, config={} }) {
+  var closeT = templeClose(config);
+  var [askEarly, setAskEarly] = useState(false);
+  // Other event entries on the same date, and the check of all that day's events together
+  var sameDay = function(id, date) { return date ? (itineraries||[]).filter(function(x){ return x.id !== id && x.date === date && !isClosure(x); }) : []; };
+  var otherRows = function(id, date) { return dayEventList(sameDay(id, date), config).filter(function(e){ return e.st; }).map(function(e){ return { name:e.title, time:e.st, end:e.en || e.st }; }); };
+  var dayCheck = function(rows, id, date) { var mine = rows.map(function(x){ return { name:x.name||"", time:x.time||"", end:x.end||"" }; });
+    var own = checkDayEvents(mine, closeT), all = checkDayEvents(mine.concat(otherRows(id, date)), closeT);
+    return { ...own, errs: own.errs.length ? own.errs : all.errs, last: all.last || own.last, early: all.early, late: all.late, gaps: all.gaps, dayFirst: all.first || own.first, ownLast: own.last }; };
   var [editId,     setEditId]     = useState(null);
   var [formTitle,  setFormTitle]  = useState("");
   var [formDesc,   setFormDesc]   = useState("");
@@ -13640,24 +13669,34 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   var openNew = function() {
     var id = Math.random().toString(36).slice(2,9);
     setFormId(id); setFormTitle(""); setFormDesc(""); setFormPub(false); setFormDate(""); setFormTime(""); setFormEnd(""); setFormKind("");
-    setItems([]); setNiName(""); setNiTime(""); setNiNotes("");
+    setItems([{ name:"", time:"", end:"", notes:"" }]); setNiName(""); setNiTime(""); setNiNotes(""); setAskEarly(false);
     setEditId(id);
   };
 
   var openEdit = function(itin) {
     setFormId(itin.id); setFormTitle(itin.title||""); setFormDesc(itin.description||""); setFormPub(!!itin.published); setFormDate(itin.date||""); setFormTime(itin.time||""); setFormEnd(itin.endTime||""); setFormKind(itin.kind||"");
-    setItems(itin.items||[]); setNiName(""); setNiTime(""); setNiNotes("");
+    setItems((itin.items||[]).map(function(x){ return { ...x, time: to24(x.time) || "", end: to24(x.end) || "", notes: x.notes || "" }; }));
+    setNiName(""); setNiTime(""); setNiNotes(""); setAskEarly(false);
     setEditId(itin.id);
   };
 
   // A special occasion this itinerary added can be moved or removed while nobody is assigned to it
   var isFree = function(key) { var r = rotas[key] || {}; return !r.lead && !r.committee && !(r.secondary||[]).length && !(r.primary||[]).length; };
-  var save = function() {
+  var save = function(force) {
     if (!formTitle.trim()) { showToast("Title is required","error"); return; }
-    if (formTime && !formDate) { showToast("Choose the date for this pooja, or clear the time","error"); return; }
     var closure = formKind === "closure";
-    if (!closure && formDate && (!formTime || !formEnd)) { showToast("Enter the start and end time for this pooja","error"); return; }
-    if (!closure && formDate && formEnd <= formTime) { showToast("The end time must be after the start time","error"); return; }
+    var rows = items.filter(function(x){ return (x.name||"").trim() || x.time || x.end; });
+    var chk = dayCheck(rows, formId, formDate);
+    if (!closure && formDate) {
+      if (!chk.count) { showToast("Add at least one event with its start and end time","error"); return; }
+      if (chk.errs.length) { showToast(chk.errs[0],"error"); return; }
+      if (chk.early && force !== true) { setAskEarly(true); return; }
+    }
+    setAskEarly(false);
+    // A dated day runs from its first event's start to its last event's end
+    var dayStart = !closure && formDate ? chk.first : formTime, dayEnd = !closure && formDate ? chk.ownLast : formEnd;
+    var cleanItems = rows.map(function(x){ return { name:(x.name||"").trim(), time:x.time||"", end:x.end||"", notes:(x.notes||"").trim() }; })
+      .sort(function(a, b){ return (a.time||"99").localeCompare(b.time||"99"); });
     if (closure && !formDate) { showToast("Choose the rota day the temple is closed","error"); return; }
     if (closure && !(new Date(formDate + "T12:00:00").getDay() === 0 || specials.some(function(sp){ return localDay(sp.date) === formDate; })))
       { showToast("A closure is for a rota day — choose a Sunday or a special day","error"); return; }
@@ -13676,10 +13715,11 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
     }
     if (nextSpecials && upSpecials) upSpecials(nextSpecials);
     var clash = formDate && formPub ? list.find(function(x){ return x.id !== formId && x.published && x.date === formDate; }) : null;
-    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items: closure ? [] : items, published:formPub, date:formDate, time: closure ? "" : formTime, endTime: closure || !formDate ? "" : formEnd, specialKey:specialKey, kind: closure ? "closure" : "" };
+    var updated = { id:formId, title:formTitle.trim(), description:formDesc, items: closure ? [] : cleanItems, published:formPub, date:formDate, time: closure ? "" : dayStart, endTime: closure || !formDate ? "" : dayEnd, specialKey:specialKey, kind: closure ? "closure" : "" };
     var others = list.filter(function(x){ return x.id !== formId; });
     saveList([...others, updated]);
-    showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash && !closure && !isClosure(clash) ? " — note: \"" + clash.title + "\" is also set for this date" : ""));
+    showToast((formPub ? "Saved & published" : "Saved as draft") + note + (clash && !closure && !isClosure(clash) ? " — note: \"" + clash.title + "\" is also set for this date" : "")
+      + (!closure && formDate && chk.early ? " · finishes by " + fmt12(closeT) : ""));
     setEditId(null);
   };
 
@@ -13700,10 +13740,10 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
   };
 
   var addItem = function() {
-    if (!niName.trim()) return;
-    setItems([...items, { name:niName.trim(), time:niTime, notes:niNotes }]);
-    setNiName(""); setNiTime(""); setNiNotes("");
+    var last = items.reduce(function(a, x){ return x.end && x.end > a ? x.end : a; }, "");
+    setItems([...items, { name:"", time:last, end:"", notes:"" }]); setAskEarly(false);
   };
+  var setRow = function(idx, k, v) { setItems(items.map(function(x, i){ return i === idx ? { ...x, [k]: v } : x; })); setAskEarly(false); };
   var removeItem = function(idx) { setItems(items.filter(function(_,i){ return i!==idx; })); };
   var moveUp     = function(idx) { if(idx===0) return; var a=[...items]; var t=a[idx-1]; a[idx-1]=a[idx]; a[idx]=t; setItems(a); };
   var moveDown   = function(idx) { if(idx===items.length-1) return; var a=[...items]; var t=a[idx]; a[idx]=a[idx+1]; a[idx+1]=t; setItems(a); };
@@ -13723,9 +13763,9 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
                 className={"flex-1 py-2 rounded-lg text-sm font-semibold " + (formKind===k[0] ? (k[0] ? "bg-red-600 text-white shadow-sm" : "bg-white text-indigo-700 shadow-sm") : "text-slate-500")}>{k[1]}</button>); })}
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-500 block mb-1">Title *</label>
+            <label className="text-xs font-semibold text-slate-500 block mb-1">{formKind!=="closure" && formDate ? "Day title (the occasion) *" : "Title *"}</label>
             <input value={formTitle} onChange={function(e){setFormTitle(e.target.value);}}
-              placeholder={formKind==="closure" ? "e.g. Temple closed — Christmas Day" : "e.g. Sunday Pooja — Order of Service"}
+              placeholder={formKind==="closure" ? "e.g. Temple closed — Christmas Day" : formDate ? "e.g. Vaikunta Ekadasi" : "e.g. Sunday Pooja — Order of Service"}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
           </div>
           <div>
@@ -13740,13 +13780,13 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
               <input type="date" value={formDate} onChange={function(e){setFormDate(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
-            <div className={formKind==="closure" ? "invisible" : ""}>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">Start time{formDate ? " *" : ""}</label>
+            <div className={formKind==="closure" || formDate ? "hidden" : ""}>
+              <label className="text-xs font-semibold text-slate-500 block mb-1">Start time</label>
               <input type="time" value={formTime} onChange={function(e){setFormTime(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
-            <div className={formKind==="closure" || !formDate ? "hidden" : ""}>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">End time *</label>
+            <div className="hidden">
+              <label className="text-xs font-semibold text-slate-500 block mb-1">End time</label>
               <input type="time" value={formEnd} onChange={function(e){setFormEnd(e.target.value);}}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"/>
             </div>
@@ -13763,50 +13803,64 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
           </label>
         </div>
 
-        {formKind !== "closure" && <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 font-semibold text-slate-700 text-sm">Order of Service ({items.length} items)</div>
-          {items.length === 0 && <div className="px-5 py-6 text-center text-slate-400 text-sm">No items yet — add below</div>}
-          <div className="divide-y divide-slate-100">
-            {items.map(function(item, idx) {
-              return (
-                <div key={idx} className="px-4 py-3 flex items-center gap-3">
-                  <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">{idx+1}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-slate-800 text-sm">{item.name}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">
-                      {item.time ? <span className="mr-3">{item.time}</span> : null}
-                      {item.notes ? <span>{item.notes}</span> : null}
-                    </div>
-                  </div>
-                  <div className="flex gap-1 flex-shrink-0">
-                    <button onClick={function(){moveUp(idx);}} disabled={idx===0} className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs flex items-center justify-center disabled:opacity-30">↑</button>
-                    <button onClick={function(){moveDown(idx);}} disabled={idx===items.length-1} className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs flex items-center justify-center disabled:opacity-30">↓</button>
-                    <button onClick={function(){removeItem(idx);}} className="w-6 h-6 rounded bg-red-50 hover:bg-red-100 text-red-500 text-xs flex items-center justify-center">✕</button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="px-4 py-4 border-t border-slate-100 bg-slate-50 space-y-2">
-            <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Add Item</div>
-            <input value={niName} onChange={function(e){setNiName(e.target.value);}}
-              placeholder="Item name e.g. Ganapathi Pooja *"
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"/>
-            <div className="grid grid-cols-2 gap-2">
-              <input value={niTime} onChange={function(e){setNiTime(e.target.value);}} placeholder="Time e.g. 10:00 AM"
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"/>
-              <input value={niNotes} onChange={function(e){setNiNotes(e.target.value);}} placeholder="Notes (optional)"
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"/>
+        {formKind !== "closure" && (function(){
+          var dated = !!formDate;
+          var chk = dayCheck(items, formId, formDate), others = sameDay(formId, formDate);
+          var ic = "border border-slate-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white";
+          return (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-100 bg-slate-50">
+              <div className="font-semibold text-slate-700 text-sm">{dated ? "🎉 Events on this day (" + chk.count + ")" : "Order of Service (" + chk.count + " items)"}</div>
+              {dated && others.length > 0 && <div className="mt-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-2 py-1.5">
+                Also on this date: {others.map(function(o){ return <span key={o.id}><b>{o.title}</b>{o.time ? " (" + fmt12(to24(o.time) || o.time) + (o.endTime ? "–" + fmt12(o.endTime) : "") + ")" : ""}{o.published ? "" : " · draft"} <button onClick={function(){ openEdit(o); }} className="underline text-indigo-700 mr-2">open</button></span>; })}
+                — it's clearer to keep all of a day's events in one entry. They're checked together for overlaps and the closing time.</div>}
+              <div className="text-xs text-slate-500 mt-0.5">{dated
+                ? "A day can have one or more events. Give each one a start and end time, and a note if needed. The temple closes at " + fmt12(closeT) + " — the day finishes by then (or later if an event runs on), with " + REGULAR_POOJA + " also performed as usual."
+                : "Times are optional for the regular pooja."}</div>
             </div>
-            <button onClick={addItem} disabled={!niName.trim()}
-              className="w-full bg-indigo-600 text-white rounded-lg py-2 text-sm font-bold hover:bg-indigo-700 disabled:opacity-40">
-              + Add to Schedule
-            </button>
-          </div>
-        </div>}
+            <div className="divide-y divide-slate-100">
+              {items.map(function(item, idx) {
+                var bad = dated && (item.name || item.time || item.end) && (!item.time || !item.end || item.end <= item.time);
+                return (
+                  <div key={idx} className={"px-4 py-3 space-y-2 " + (bad ? "bg-red-50" : "")}>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">{idx+1}</div>
+                      <input value={item.name||""} onChange={function(e){ setRow(idx, "name", e.target.value); }} placeholder={dated ? "Event name e.g. Ganesha Abhishekam *" : "Item e.g. Ganapathi Pooja"} className={ic + " flex-1 min-w-0"}/>
+                      <button onClick={function(){removeItem(idx);}} title="Remove" className="w-7 h-7 rounded bg-red-50 hover:bg-red-100 text-red-500 text-xs flex items-center justify-center flex-shrink-0">✕</button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-[8rem,8rem,1fr] gap-2 pl-8">
+                      <label className="text-[11px] font-semibold text-slate-500">Start{dated ? " *" : ""}<input type="time" value={item.time||""} onChange={function(e){ setRow(idx, "time", e.target.value); }} className={ic + " w-full block"}/></label>
+                      <label className="text-[11px] font-semibold text-slate-500">End{dated ? " *" : ""}<input type="time" value={item.end||""} onChange={function(e){ setRow(idx, "end", e.target.value); }} className={ic + " w-full block"}/></label>
+                      <label className="text-[11px] font-semibold text-slate-500 col-span-2 sm:col-span-1">Note<input value={item.notes||""} onChange={function(e){ setRow(idx, "notes", e.target.value); }} placeholder="e.g. Bring flowers, in the main hall" className={ic + " w-full block"}/></label>
+                    </div>
+                  </div>);
+              })}
+            </div>
+            <div className="px-4 py-3 border-t border-slate-100 bg-slate-50 space-y-2">
+              <button onClick={addItem} className="w-full bg-indigo-600 text-white rounded-lg py-2 text-sm font-bold hover:bg-indigo-700">+ Add {dated ? "another event" : "an item"}</button>
+              {dated && chk.count > 0 && (
+                <div className="text-xs space-y-1">
+                  {chk.errs.map(function(e, i){ return <div key={i} className="text-red-600 font-semibold">⚠ {e}</div>; })}
+                  {!chk.errs.length && chk.first && <div className="text-slate-600">🕐 Day runs <b>{fmt12(chk.dayFirst)}–{fmt12(chk.last)}</b>
+                    {chk.early && <span className="text-amber-700"> · finishes by {fmt12(closeT)} with {REGULAR_POOJA} as usual</span>}
+                    {chk.late && <span className="text-indigo-700"> · goes beyond the usual closing time ({fmt12(closeT)})</span>}</div>}
+                  {!chk.errs.length && chk.gaps.length > 0 && <div className="text-amber-700">Gap between events: {chk.gaps.join(", ")}</div>}
+                </div>)}
+            </div>
+          </div>); })()}
+
+        {askEarly && (function(){ var chk = dayCheck(items, formId, formDate); return (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-3">
+            <div className="text-sm text-amber-900"><b>The events finish at {fmt12(chk.last)}, but the temple closes at {fmt12(closeT)}.</b> Is that right?
+              If you save as it is, the day still finishes by <b>{fmt12(closeT)}</b>, with {REGULAR_POOJA} performed as usual.</div>
+            <div className="flex gap-2 flex-wrap">
+              <button onClick={function(){ addItem(); }} className="text-sm bg-white border border-amber-300 text-amber-800 px-3 py-2 rounded-lg font-semibold">+ Add another event</button>
+              <button onClick={function(){ save(true); }} className="text-sm bg-amber-600 text-white px-3 py-2 rounded-lg font-bold">Save — finish by {fmt12(closeT)}</button>
+            </div>
+          </div>); })()}
 
         <div className="flex gap-3">
-          <button onClick={save} className="flex-1 bg-emerald-600 text-white rounded-xl py-3 text-sm font-bold hover:bg-emerald-700">Save Event</button>
+          <button onClick={function(){ save(false); }} className="flex-1 bg-emerald-600 text-white rounded-xl py-3 text-sm font-bold hover:bg-emerald-700">Save Event</button>
           <button onClick={function(){setEditId(null);}} className="px-5 bg-slate-100 text-slate-600 rounded-xl py-3 text-sm font-semibold hover:bg-slate-200">Cancel</button>
         </div>
       </div>
@@ -13855,7 +13909,7 @@ function MDItinerary({ itineraries, upItineraries, showToast, specials=[], upSpe
                       ? <p className="text-xs font-semibold mt-0.5 text-orange-700">🪔 {itinWhen(itin)}{past ? " · past" : ""}</p>
                       : <p className="text-xs font-semibold mt-0.5 text-indigo-600">🕉 Regular pooja{itin.time ? " · " + itin.time : ""}</p>}
                     {itin.description ? <p className="text-xs text-slate-400 mt-0.5">{itin.description}</p> : null}
-                    {!isClosure(itin) && <p className="text-xs text-slate-400 mt-1">{(itin.items||[]).length} items</p>}
+                    {!isClosure(itin) && <p className="text-xs text-slate-400 mt-1">{itin.date ? (itin.items||[]).length + ((itin.items||[]).length === 1 ? " event" : " events") + ((itin.items||[]).length ? ": " + (itin.items||[]).map(function(x){ return x.name; }).join(" · ") : "") : (itin.items||[]).length + " items"}</p>}
                   </div>
                   <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end">
                     <button onClick={function(){togglePublish(itin.id);}}
