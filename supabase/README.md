@@ -14,6 +14,7 @@ Run each file in Supabase → SQL Editor → New query → paste the whole file 
 5c. `visitors.sql` — visitor QR code: newcomers see the temple pages without signing in, register for WhatsApp/weekly email, ask to volunteer, book a pooja, give feedback
 5d. `audit-log.sql` — audit log: sign-ins, failed sign-ins, every saved change and screen actions; nobody can edit or delete it. Run it last, and again if pin-reset.sql or lockdown.sql is ever re-run (they replace rota_login / _rota_session)
 5e. `register-link.sql` — Register becomes a request: the admin picks who it is (an existing member keeps their id, name and role) or approves them as a new volunteer; members can't rename themselves. Run after audit-log.sql. It holds the current rota_register and rota_login
+5f. `rota-own-days.sql` — Rota Leads (and everyone who is not an admin) change only their own rota days; on other days only their own requests, activity offers and week confirmations are taken, the rest stays as stored. Run after audit-log.sql.
 6. `first-admin.sql` — lets the first admin in
 
 Then:

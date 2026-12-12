@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.5",
+    "date": "2026-12-12",
+    "notes": "Rota Leads can change only their own rota days; on other days only their own requests and offers are taken (enforced by the database). Requests screen shows a Rota Lead only their own days"
+  },
+  {
     "release": "1.4",
     "date": "2026-12-11",
     "notes": "Your details: phone is optional; the window only asks while full name or email is missing"

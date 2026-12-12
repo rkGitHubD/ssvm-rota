@@ -1898,7 +1898,7 @@ function App() {
   // ── Badge counts ──────────────────────────────────────────────────────────
   // For managers: pending volunteer responses (actInterest pending) + new general offers
   const pendingApprovals = members.filter(function(m){return m.approved===false;}).length + (isAdmin ? claims.length : 0);
-  const totalPendingRequests = Object.values(rotas).reduce((s,r) =>
+  const totalPendingRequests = Object.values(rotas).filter(r => isAdmin || isOwnRotaDay(r, currentUser && currentUser.memberId)).reduce((s,r) =>
     s + (r.slotRequests||[]).filter(x=>x.status==="pending").length
       + Object.values(r.actInterest||{}).filter(x=>x.status==="pending").length, 0)
     + generalOffers.filter(x=>x.status==="pending" && !isSwap(x) && !isBooking(x)).length
@@ -4522,6 +4522,9 @@ function SignupRequests({ claims = [], members = [], showToast, reload }) {
     </div>);
 }
 
+function isOwnRotaDay(r, memberId) {
+  return !!(r && memberId && (r.lead === memberId || (r.primary || []).includes(memberId)));
+}
 function RequestsInbox({ claims = [], reloadClaims = () => {}, rotas, upRotas, allSlots, members, upMembers, activities, generalOffers, upGeneralOffers, showToast, currentUser, isAdmin, canManage=true, visitors=[], upVisitors }) {
   // canManage = admin or rota-lead (both see action panel)
   // isAdmin distinguishes admin from rota-lead for display only
@@ -4537,6 +4540,7 @@ function RequestsInbox({ claims = [], reloadClaims = () => {}, rotas, upRotas, a
   // Gather ALL requests across every rota + general offers
   const allRequests = [];
   Object.entries(rotas).forEach(([slotKey, r]) => {
+    if (!isAdmin && !isOwnRotaDay(r, currentUser && currentUser.memberId)) return;   // Rota Leads: only their own days
     (r.slotRequests||[]).forEach(req => {
       allRequests.push({ type:"slot", slotKey, req, rota:r });
     });
