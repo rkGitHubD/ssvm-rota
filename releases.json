@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.6",
+    "date": "2026-12-12",
+    "notes": "Rota Calendar: an admin who is also a Rota Lead or Secondary starts on their own name in the members dropdown"
+  },
+  {
     "release": "1.5",
     "date": "2026-12-12",
     "notes": "Rota Leads can change only their own rota days; on other days only their own requests and offers are taken (enforced by the database). Requests screen shows a Rota Lead only their own days"

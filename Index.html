@@ -3331,10 +3331,11 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
 
   // Auto-select the logged-in volunteer (after all useState calls)
   useEffect(() => {
-    if (!isAdmin && currentUser && members.length > 0) {
+    if (currentUser && members.length > 0) {
       const match = findMember(members, currentUser.memberId) ||
                     members.find(m => m.name.toLowerCase() === (currentUser.name||"").toLowerCase());
-      if (match) setPersonFilter(match.id);
+      // admins start on their own name only when they are on the rota themselves
+      if (match && (!isAdmin || match.role === "primary" || match.role === "secondary")) setPersonFilter(match.id);
     }
   }, [currentUser?.memberId, members.length]);
 
