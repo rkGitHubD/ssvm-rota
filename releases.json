@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.8",
+    "date": "2026-12-13",
+    "notes": "Rota Calendar: an admin pressing \"Edit this slot\" on someone else's rota day now opens it for editing (the members filter switches from their own name to All members)"
+  },
+  {
     "release": "1.7",
     "date": "2026-12-12",
     "notes": "Visitor page (QR code): Feedback screen removed for visitors and guests"

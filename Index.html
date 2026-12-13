@@ -3600,7 +3600,12 @@ function RotaCalendar({ allSlots, rotas, upRotas, members, activities, config, s
                   <div className="text-xs text-amber-700 font-semibold mb-2">🍛 Prasadham: {prasadham.find(p => p.id === rota.prasadhamId).name}</div>
                 )}
                 <DayPooja compact itinerary={itineraryOn(itineraries, localDay(slot.date))}/>
-                <button onClick={()=>setView("list")}
+                <button onClick={()=>{
+                    if (isAdmin && personFilter && !(rota.lead===personFilter || (rota.primary||[]).includes(personFilter) || (rota.secondary||[]).includes(personFilter))) {
+                      setPersonFilter(""); setFilter(new Date(slot.date) >= today ? "upcoming" : "all");
+                    }
+                    setView("list");
+                  }}
                   className="w-full text-xs bg-indigo-600 text-white rounded-lg py-2 font-semibold hover:bg-indigo-700 transition-colors mt-1">
                   {isAdmin?"Edit this slot →":"View details →"}
                 </button>
