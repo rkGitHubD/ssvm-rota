@@ -1,5 +1,10 @@
 [
   {
+    "release": "2.1",
+    "date": "2026-12-13",
+    "notes": "Next Rota WhatsApp message: location removed from the time line"
+  },
+  {
     "release": "2.0",
     "date": "2026-12-13",
     "notes": "Next Rota card and WhatsApp message: HELP WANTED when the rota day is within a week and has no Rota Lead or Secondary (last-minute drop-outs)"

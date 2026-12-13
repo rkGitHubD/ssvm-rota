@@ -2829,8 +2829,8 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                   var lines = [];
                   lines.push("📅 *"+dateLong+"*");
                   if (closedOn(itineraries, nextDateStr)) lines.push("🚫 Temple closed"+(dayIt.title ? " — "+dayIt.title : ""));
-                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+usualText+") · "+config.location);
-                  else lines.push("🕐 "+timeText+" · "+config.location);
+                  else if (timeChanged) lines.push("⏰ NEW TIME: "+timeText+" (usually "+usualText+")");
+                  else lines.push("🕐 "+timeText);
                   if (multiEvents) {
                     lines.push("🎉 *Special events"+(poojaTitle ? " — "+poojaTitle : "")+"* ("+events.length+")");
                     events.forEach(function(ev){ lines.push("• "+(ev.time ? ev.time+" " : "")+ev.title+(ev.note ? " — "+ev.note : "")); });
