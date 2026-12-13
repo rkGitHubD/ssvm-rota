@@ -2813,6 +2813,11 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
           L.push("", "🙏 " + config.orgName);
           return L.join("\n"); };
         const dateLong = d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+        // HELP WANTED: within a week, temple open, and no Rota Lead or no Secondary (last-minute drop-out)
+        const needed = (isThisWeek && !closedOn(itineraries, nextDateStr))
+          ? [!lead && "a Rota Lead", secondaryNames.length === 0 && "a Secondary volunteer"].filter(Boolean) : [];
+        const dayShort = d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short"});
+        const helpText = needed.length ? "We need " + needed.join(" and ") + " for " + dayShort + ". Can you step in? Please reply here 🙏" : "";
         return (
           <div className={"bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden " + (readOnly ? "" : "cursor-pointer hover:border-indigo-200 transition-colors")}
             onClick={go}>
@@ -2831,9 +2836,12 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     events.forEach(function(ev){ lines.push("• "+(ev.time ? ev.time+" " : "")+ev.title+(ev.note ? " — "+ev.note : "")); });
                     if (regular) lines.push("• "+regular.text);
                   } else if (poojaTitle) lines.push("🕉 "+poojaTitle);
+                  if (helpText) { lines.push(""); lines.push("🆘 *HELP WANTED* — "+helpText); }
                   lines.push("");
                   if (lead)              lines.push("🎯 Rota Lead: "+lead);
+                  else if (needed.length) lines.push("🎯 Rota Lead: ⚠ Needed");
                   if (secondaryNames.length>0) lines.push("🟣 Secondary: "+secondaryNames.join(", "));
+                  else if (needed.length) lines.push("🟣 Secondary: ⚠ Needed");
                   if (priestName)        lines.push("🔔 Priest: "+priestName);
                   if (prasadhamProvider) lines.push("🍛 Prasadham: "+prasadhamProvider);
                   if (prasCollect)       lines.push("📦 Prasadham collection: "+prasCollect);
@@ -2897,6 +2905,10 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                 {draftIt && !readOnly && (
                   <div className="text-[11px] md:text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
                     📝 “{draftIt.title}” is a <b>draft</b> — publish it in Admin → 🕉️ Event Schedule.
+                  </div>)}
+                {helpText && (
+                  <div className="text-xs md:text-sm text-red-800 bg-red-50 border-2 border-red-300 rounded-lg px-2.5 py-1.5">
+                    🆘 <b>HELP WANTED</b> — {helpText.replace(/ Please reply here 🙏$/, "")} <span className="text-red-600">Tap WhatsApp to ask the group.</span>
                   </div>)}
                 <div className="grid grid-cols-[auto,1fr] md:flex md:flex-wrap gap-x-2 md:gap-x-6 gap-y-0.5 md:gap-y-1.5 text-xs md:text-sm items-baseline">
                   {[
