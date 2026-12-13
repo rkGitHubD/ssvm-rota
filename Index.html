@@ -13567,7 +13567,7 @@ function VisitorApp({ baseConfig = {}, onSignIn, onRegister }) {
       } catch (e) { showToast("Couldn't reach the server — the booking wasn't sent", "error"); }
     });
   };
-  const TABS = [["Home", "🏠"], ["Temple Schedule", "🕉️"], ["Services", "🙏"], ["Book Pooja", "🪔"], ["Feedback", "⭐"]];
+  const TABS = [["Home", "🏠"], ["Temple Schedule", "🕉️"], ["Services", "🙏"], ["Book Pooja", "🪔"]];   // no Feedback for visitors
 
   const header = (
     <header className="bg-gradient-to-r from-indigo-700 to-violet-700 text-white">
@@ -13672,8 +13672,6 @@ function VisitorApp({ baseConfig = {}, onSignIn, onRegister }) {
         {tab === "Book Pooja"      && <BookPooja sevas={data.sevas} members={[{ id:"visitor", name: me.name || "", phone: me.phone || "", email: me.email || "" }]}
                                         generalOffers={me.bookings || []} upGeneralOffers={book} currentUser={{ memberId:"visitor", name: me.name || "", visitor: true }}
                                         config={cfg} showToast={showToast} specials={data.specials} itineraries={data.itineraries}/>}
-        {tab === "Feedback"        && <VolunteerFeedback fb={data.fb} specials={data.specials} itineraries={data.itineraries} showToast={showToast}
-                                        visitor={{ name: me.registered ? me.name : "", given: me.given || [] }} onGiven={g => setMe({ ...meRef.current, given: g })}/>}
         <div className="text-center text-[11px] text-slate-400 pt-4">{POWERED_BY} · {RELEASE_TEXT}</div>
       </main>
       {toast && <Toast {...toast}/>}

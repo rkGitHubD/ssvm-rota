@@ -1,5 +1,10 @@
 [
   {
+    "release": "1.7",
+    "date": "2026-12-12",
+    "notes": "Visitor page (QR code): Feedback screen removed for visitors and guests"
+  },
+  {
     "release": "1.6",
     "date": "2026-12-12",
     "notes": "Rota Calendar: an admin who is also a Rota Lead or Secondary starts on their own name in the members dropdown"
