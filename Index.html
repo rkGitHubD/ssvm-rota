@@ -2848,6 +2848,9 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     // Sankalpam details are sent to the Rota Lead separately, never to the group
                     lines.push("🙏 Reminder: "+(lead ? lead+" (Rota Lead)" : "Rota Lead")+", please check today's sponsors and their Sankalpam details"
                       +(sankalpamSp.length ? " — sent to you separately" : "")+", and include them in the Sankalpam.");
+                  } else if (!closedOn(itineraries, nextDateStr)) {
+                    lines.push("");
+                    lines.push("🤝 Sponsors: None booked yet");
                   }
                   if (nextRotaNote(config)) { lines.push(""); lines.push("🌼 "+nextRotaNote(config)); }
                   lines.push("");
@@ -2903,7 +2906,7 @@ function NextRotaCard({ allSlots = [], rotas = {}, members = [], config = {}, se
                     ["🟣", "Secondary", "Secondary", secondaryNames.length > 0 ? <span className="font-semibold text-violet-700">{secondaryNames.join(", ")}</span> : <span className="text-slate-400">None assigned</span>],
                     ["🤝", "Sponsors", "Sponsors", bookedSponsors.length > 0
                       ? <span className="text-emerald-800">{bookedSponsors.map((sp,i) => <span key={i}>{i ? ", " : ""}<b>{sp.donor}</b> <span className="text-emerald-600">({sp.area.replace(/ · service paid$/,"")})</span></span>)}</span>
-                      : <span className="text-slate-400">None booked</span>],
+                      : <span className="text-slate-400">None booked yet</span>],
                     priestName && ["🔔", "Priest", "Priest", <span className="font-semibold text-indigo-700">{priestName}</span>],
                     prasadhamProvider && ["🍛", "Prasadham", "Prasadham", <span className="font-semibold text-amber-700">{prasadhamProvider}</span>],
                     prasCollect && ["📦", "Collection", "Prasadham collection", <span className="font-semibold text-slate-700">{prasCollect}</span>],
