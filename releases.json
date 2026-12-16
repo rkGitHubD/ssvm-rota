@@ -1,5 +1,10 @@
 [
   {
+    "release": "2.2",
+    "date": "2026-12-16",
+    "notes": "Finance › Gift Aid report: Excel (report + HMRC schedule sheet) and PDF downloads for the month shown"
+  },
+  {
     "release": "2.1",
     "date": "2026-12-13",
     "notes": "Next Rota WhatsApp message: location removed from the time line"
